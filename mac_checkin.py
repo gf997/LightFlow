@@ -3,8 +3,8 @@
 import re
 from math import cos, sin, tau
 
-from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
-from PyQt6.QtGui import (
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
+from PySide6.QtGui import (
     QColor,
     QFont,
     QFontMetricsF,
@@ -14,7 +14,7 @@ from PyQt6.QtGui import (
     QPen,
     QRadialGradient,
 )
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
     QFrame,
@@ -299,7 +299,7 @@ class ProgressRing(QAbstractButton, Meter):
             return QColor.fromRgbF(*(x + (y - x) * k for x, y in zip(a.getRgbF(), b.getRgbF())))
 
         def pen(ink, w):
-            return QPen(ink, w, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin)
+            return QPen(ink, w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
 
         if k:
             halo = QRadialGradient(0, 0, 26 + 13 * k)
@@ -512,7 +512,7 @@ class CheckButton(QPushButton):
         scale = 1 + 0.17 * sin(t * tau)
         p.scale(scale, scale)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(ink), 1.5, cap=Qt.PenCapStyle.RoundCap, join=Qt.PenJoinStyle.RoundJoin))
+        p.setPen(QPen(QColor(ink), 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         p.drawEllipse(QPointF(), 7.2, 7.2)
         if active:
             check = QPainterPath(QPointF(-3.5, 0.1))

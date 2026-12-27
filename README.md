@@ -4,6 +4,12 @@
 
 LightFlow 是一款以本地存储为主的 macOS 习惯与工作记录工具。选一个想长期坚持的习惯，在同一个窗口里安排今天、记录进展、回顾一天。
 
+## 下载安装
+
+[下载 LightFlow 1.5.1 · macOS DMG](https://github.com/gf997/LightFlow/releases/download/v1.5.1/LightFlow-1.5.1-macOS-arm64.dmg) · Apple Silicon（M 系列）· macOS 12 或更高版本。无需安装 Python。打开镜像，把 LightFlow 拖入 Applications。升级前请退出旧版并备份数据。
+
+此版本仅作本地签名，未经过 Apple Developer ID 签名或公证。若 macOS 拦截，请先核对[发布页](https://github.com/gf997/LightFlow/releases/tag/v1.5.1)的 SHA-256，并阅读 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。请勿关闭系统安全保护。
+
 ![LightFlow 的点灯、成就、充能与四个记录区，使用虚构的读书计划演示](LightFlow.png)
 
 ## 为什么用灯记录习惯
@@ -28,7 +34,7 @@ LightFlow 是一款以本地存储为主的 macOS 习惯与工作记录工具。
 
 ## 从源码运行
 
-在 Apple Silicon Mac 上用 Python 3.11 和 PyQt6 测试。请先阅读下方许可。首次启动脚本会创建独立的 .venv 并安装依赖。
+在 Apple Silicon Mac 上用 Python 3.11 和 PySide6 6.9.3 测试。请先阅读下方许可。首次启动脚本会创建独立的 .venv 并安装依赖。
 
 ```bash
 git clone https://github.com/gf997/LightFlow.git
@@ -43,7 +49,7 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest -q
 bash build_macos.sh
 ```
 
-本地构建产物位于 dist/。本仓库仅发布源码，未捆绑 PyQt6、Qt 或预编译应用。
+本地构建产物位于 dist/。1.5.1 起，macOS 安装镜像通过 GitHub Releases 单独提供。
 
 ## 数据与同步
 
@@ -61,6 +67,6 @@ bash build_macos.sh
 
 与 [MITNC-1.0 第 2(c) 条](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE) 相比，本许可明确限制独立用户使用 Claude 处理代码。本项目属于源码可用项目，不符合 [OSI 开源定义](https://opensource.org/osd)。具体权利和限制以 LICENSE 英文原文为准。
 
-第三方依赖适用各自许可。[PyQt6](https://www.riverbankcomputing.com/software/pyqt/intro) 提供 GPLv3 和商业许可。项目的额外限制与 GPLv3 的再分发要求存在冲突。请勿将 GPL 版 PyQt6 与本项目按本许可打包分发。分发前请另行确认 PyQt6、Qt 等依赖的授权。
+第三方依赖适用各自许可。1.5.1 将 PyQt6 替换为 PySide6 Essentials。Qt、PySide6 和 Shiboken6 以动态库方式使用，遵循 LGPLv3，项目对 Claude 的限制不适用于这些独立组件。请阅读[第三方声明、对应源码和替换说明](THIRD-PARTY.txt)。镜像和应用资源中均附有许可文本。请勿使用旧版 GPL PyQt6 构建受本项目限制的发行包。
 
 欢迎通过 Issues 提交复现步骤和建议。截图请先遮盖个人记录、同步地址和令牌。

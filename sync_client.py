@@ -6,7 +6,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, Tuple
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 
 
 def _normalize_base_url(url: str) -> str:
@@ -82,8 +82,8 @@ def sync_with_cloud(
 
 
 class SyncWorker(QThread):
-    succeeded = pyqtSignal(dict)
-    failed = pyqtSignal(str)
+    succeeded = Signal(dict)
+    failed = Signal(str)
 
     def __init__(self, base_url: str, token: str, payload: Dict[str, Any], last_sync_at: str = "", parent=None):
         super().__init__(parent)

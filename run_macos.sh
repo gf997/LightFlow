@@ -16,7 +16,7 @@ fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
 
-if ! python -c "import PyQt6" >/dev/null 2>&1; then
+if ! python -c "import PySide6" >/dev/null 2>&1; then
   echo "Installing dependencies from requirements.txt..."
   python -m pip install --upgrade pip
   python -m pip install -r requirements.txt

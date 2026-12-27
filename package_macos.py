@@ -7,7 +7,6 @@ import plistlib
 import shutil
 import subprocess
 import sys
-from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -16,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 APP_NAME = "LightFlow"
 BUNDLE_ID = "com.petflow.desktop"
-DEFAULT_VERSION = "1.5.0"
+DEFAULT_VERSION = "1.5.1"
 MIN_MACOS_VERSION = "12.0"
 DIST_DIR = ROOT / "dist"
 APP_BUNDLE = DIST_DIR / f"{APP_NAME}.app"
@@ -30,29 +29,6 @@ def run(command):
 def ensure_packaging_dependencies():
     if importlib.util.find_spec("PyInstaller") is None:
         run([sys.executable, "-m", "pip", "install", "pyinstaller"])
-
-
-def backup_database():
-    candidates = [
-        Path.home() / "Library" / "Application Support" / "PetFlow" / "petflow.db",
-    ]
-    try:
-        from database import get_default_db_path
-
-        default_db = Path(get_default_db_path())
-        if default_db.resolve() not in {p.resolve() for p in candidates}:
-            candidates.append(default_db)
-    except Exception:
-        pass
-
-    for source in candidates:
-        if not source.is_file():
-            continue
-        backup_dir = source.parent / "backups"
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        target = backup_dir / f"petflow_{datetime.now():%Y%m%d_%H%M%S}.db"
-        shutil.copy2(source, target)
-        print(f"数据库已备份：{target}", flush=True)
 
 
 def build_app_bundle(arch: str):
@@ -87,6 +63,10 @@ def build_app_bundle(arch: str):
         build_dir,
         "--icon",
         icon_path,
+        "--add-data", str(ROOT / "LICENSE") + ":Notices",
+        *(arg for filename in ("GPL-3.0-only.txt", "LGPL-3.0-only.txt",
+                               "PyInstaller.txt", "Python.txt", "THIRD-PARTY.txt")
+          for arg in ("--add-data", str(ROOT / filename) + ":Notices")),
         "--add-data",
         str(ROOT / "petflow.png") + ":.",
         ROOT / "main.py",
@@ -136,6 +116,7 @@ def build_dmg(arch: str) -> Path:
         staging_app = staging_dir / f"{APP_NAME}.app"
         run(["ditto", APP_BUNDLE, staging_app])
         os.symlink("/Applications", staging_dir / "Applications")
+        shutil.copytree(APP_BUNDLE / "Contents/Resources/Notices", staging_dir / "Notices")
 
         if dmg_path.exists():
             dmg_path.unlink()
@@ -179,7 +160,6 @@ def main():
     if sys.platform != "darwin":
         raise SystemExit("此打包脚本仅支持 macOS（darwin）")
 
-    backup_database()
     if args.update:
         run([sys.executable, "-m", "pip", "install", "-r", ROOT / "requirements.txt"])
     ensure_packaging_dependencies()

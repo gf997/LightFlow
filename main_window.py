@@ -9,9 +9,9 @@ import time
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Set
 
-from PyQt6.QtCore import QDate, QEvent, QPoint, QPointF, QRectF, QSettings, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QTextBlockFormat, QTextCharFormat, QTextCursor
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QDate, QEvent, QPoint, QPointF, QRectF, QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QTextBlockFormat, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import (
     QApplication,
     QCalendarWidget,
     QCheckBox,
@@ -689,7 +689,7 @@ class BacklogRow(QWidget):
 
 
 class MainWindow(QWidget):
-    hide_to_tray_requested = pyqtSignal()
+    hide_to_tray_requested = Signal()
 
     def __init__(self, db: PetFlowDB):
         super().__init__()

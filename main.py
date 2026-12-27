@@ -4,10 +4,10 @@ import hashlib
 import os
 import sys
 
-from PyQt6.QtCore import QEvent, QLockFile, QObject, QTimer
-from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
-from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtWidgets import QApplication, QMenu, QMenuBar, QSystemTrayIcon
+from PySide6.QtCore import QEvent, QLockFile, QObject, QTimer
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtWidgets import QApplication, QMenu, QMenuBar, QSystemTrayIcon
 
 from database import APP_DISPLAY_NAME, PetFlowDB, get_app_data_dir
 from main_window import MainWindow
@@ -53,7 +53,7 @@ def claim_instance(app):
     name = "PetFlow-" + hashlib.sha256(os.path.normcase(folder).encode()).hexdigest()[:20]
     lock = QLockFile(os.path.join(folder, "instance.lock"))
     lock.setStaleLockTime(0)
-    if not lock.tryLock():
+    if not lock.tryLock(0):
         client = QLocalSocket()
         client.connectToServer(name)
         if client.waitForConnected(1000):

@@ -2,9 +2,9 @@
 """Fluent 风格灯阵与紧凑单行太阳、月亮等级成就条。"""
 import math
 
-from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import QWidget
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QWidget
 
 from styles import LATIN_FONT_NAME, UI_FONT_NAME
 
@@ -97,7 +97,7 @@ def draw_moon(painter: QPainter, center: QPointF, radius: float, lit: bool, opac
 
 
 class LampGridWidget(QWidget):
-    clicked = pyqtSignal()
+    clicked = Signal()
     LAMP_COUNT = 30
 
     def __init__(self, parent=None):

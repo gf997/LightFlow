@@ -5,9 +5,9 @@ import uuid
 from datetime import datetime
 from typing import Callable, Dict, List, Optional
 
-from PyQt6.QtCore import QRect, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPalette, QFont, QPainter, QTextBlock, QTextBlockFormat, QTextBlockUserData, QTextCursor, QTextOption
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPalette, QFont, QPainter, QTextBlock, QTextBlockFormat, QTextBlockUserData, QTextCursor, QTextOption
+from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -295,7 +295,7 @@ class NumberedTextEdit(MarginTextEdit):
 class TimestampTextEdit(MarginTextEdit):
     """自动时间标记编辑器：每写一行记录该行书写时间，支持点击左侧时间修改。"""
 
-    timestamps_changed = pyqtSignal()
+    timestamps_changed = Signal()
 
     def __init__(
         self,

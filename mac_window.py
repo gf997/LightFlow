@@ -1,7 +1,7 @@
 """Mac-specific presentation. All database writes and synchronization stay in MainWindow."""
 
-from PyQt6.QtCore import QDate, QEvent, QLocale, QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import (
+from PySide6.QtCore import QDate, QEvent, QLocale, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import (
     QColor,
     QFont,
     QKeySequence,
@@ -10,7 +10,7 @@ from PyQt6.QtGui import (
     QShortcut,
     QTextCharFormat,
 )
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QCheckBox,

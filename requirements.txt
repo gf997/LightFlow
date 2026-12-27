@@ -1,2 +1,1 @@
-PyQt6>=6.6.0; sys_platform != "darwin"
-PyQt6>=6.9.0; sys_platform == "darwin"
+PySide6-Essentials==6.9.3

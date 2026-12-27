@@ -1,0 +1,27 @@
+LightFlow 1.5.1 for macOS arm64
+The LightFlow license and Claude exclusions apply only to the original work.
+Third-party software remains under its own terms.
+
+Qt 6.9.3, PySide6 Essentials and Shiboken6 6.9.3
+Copyright The Qt Company Ltd and other contributors.
+These shared libraries are used under GNU LGPL v3. See LGPL-3.0-only.txt
+and GPL-3.0-only.txt. Nothing in the LightFlow terms limits modification of
+these libraries, their replacement with compatible modified versions, or
+reverse engineering to debug such modifications. No library validation is
+required. On a copy of the app, replace the corresponding shared libraries
+in Contents/Frameworks (including PySide6/Qt and shiboken6), retaining the
+ABI and install names. Re-sign the modified copy locally with
+codesign --force --deep --sign - LightFlow.app
+
+Corresponding source for the unmodified libraries, including build scripts:
+https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.9.3-src/pyside-setup-everywhere-src-6.9.3.tar.xz
+https://download.qt.io/archive/qt/6.9/6.9.3/submodules/
+Use the 6.9.3 source archives for qtbase, qtsvg, qtimageformats,
+qttranslations and qttools as applicable. Upstream notices:
+https://doc.qt.io/qt-6.9/licenses-used-in-qt.html
+https://doc.qt.io/qtforpython-6/licenses.html
+Report unavailable source links at https://github.com/gf997/LightFlow/issues
+
+CPython 3.11.15 is distributed under the PSF license (Python.txt).
+PyInstaller 6.22.3 bootloader is distributed under its stated exception
+(PyInstaller.txt). The original LightFlow terms are in LICENSE.

@@ -2,9 +2,9 @@
 """Fluent 扁平风宇宙等级矢量图标与等级轨迹组件（与灯阵图标同源风格）。"""
 import math
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import QApplication, QWidget
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QApplication, QWidget
 
 from database import COSMIC_LEVELS
 from lamp_widget import draw_moon, draw_sun
@@ -269,7 +269,7 @@ class CosmicBadgeWidget(QWidget):
 class CosmicTrackWidget(QWidget):
     """8 个宇宙等级的横排圆角扁平矢量轨迹，自带每阶悬停提示。"""
 
-    level_hovered = pyqtSignal(int)
+    level_hovered = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
