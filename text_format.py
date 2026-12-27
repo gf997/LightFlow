@@ -34,7 +34,15 @@ def numbered_text_lines(text):
 
 
 def numbered_plan_lines(items):
-    return numbered_text_lines(plans_to_text(items))
+    lines = []
+    for n, item in enumerate(items, 1):
+        done = " [已完成]" if item.get("done") else ""
+        lines.append(f"{n}. {item['text']}{done}")
+        for entry in item.get("logs", []):
+            stamp = entry.get("time", "")
+            value = str(entry.get("content", "")).replace("\n", "\n        ")
+            lines.append("    - " + (f"{stamp}  " if stamp else "") + value)
+    return lines
 
 
 def progress_entries_to_text(entries):

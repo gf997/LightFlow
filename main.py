@@ -201,16 +201,16 @@ def main():
             [
                 ("work", "工作计划"),
                 ("life", "生活计划"),
-                ("progress", "工作进展"),
+                ("progress", "快速记录进展"),
                 ("summary", "小结与复盘"),
             ],
             1,
         ):
             command(
                 view_menu,
-                "放大或还原" + title,
+                title if key == "progress" else "放大或还原" + title,
                 "Ctrl+" + str(i),
-                lambda key=key: main_win._toggle_focus_writing(key),
+                lambda key=key: main_win.focus_quick() if key == "progress" else main_win._toggle_focus_writing(key),
             )
         window_menu = menu_bar.addMenu("窗口")
 
@@ -275,6 +275,8 @@ def main():
         main_win._quitting = True
         if main_win.autosave_timer.isActive():
             main_win._save_text_fields()
+        if hasattr(main_win, "pomodoro"):
+            main_win.pomodoro.save_on_quit()
         main_win.save_view_state()
         if tray is not None:
             tray.hide()

@@ -1308,9 +1308,7 @@ class MainWindow(QWidget):
         self.history_banner_text.setText(f"正在编辑 {date_key} 的记录，所有输入将保存到该日期。")
 
         rec = self.db.get_record(date_key)
-        self.txt_work_plans.setPlainText(plans_to_text(rec["work_plans"]))
-        self.txt_life_plans.setPlainText(plans_to_text(rec["life_plans"]))
-        self.txt_progress.set_entries(rec.get("progress_entries", []))
+        self._load_plans(rec)
         self.txt_summary.document().setUndoRedoEnabled(False)
         try:
             self.txt_summary.setPlainText(rec["summary"])
@@ -1598,14 +1596,30 @@ class MainWindow(QWidget):
             self.lbl_status_hint.setText("正在输入...")
             self.autosave_timer.start()
 
-    def _save_text_fields(self):
-        self.autosave_timer.stop()
-        rec = self.db.get_record(self.selected_date)
+    def _load_plans(self, rec):
+        if plans_to_text(rec["work_plans"]) != self.txt_work_plans.toPlainText():
+            self.txt_work_plans.setPlainText(plans_to_text(rec["work_plans"]))
+        if plans_to_text(rec["life_plans"]) != self.txt_life_plans.toPlainText():
+            self.txt_life_plans.setPlainText(plans_to_text(rec["life_plans"]))
+        if rec.get("progress_entries", []) != self.txt_progress.get_entries():
+            self.txt_progress.set_entries(rec.get("progress_entries", []))
+
+    def _write_plans(self, rec):
         rec["work_plans"] = text_to_plans(self.txt_work_plans.toPlainText(), rec["work_plans"], "work")
         rec["life_plans"] = text_to_plans(self.txt_life_plans.toPlainText(), rec["life_plans"], "life")
         rec["progress"] = self.txt_progress.toPlainText()
         rec["progress_entries"] = self.txt_progress.get_entries()
+
+    def _save_text_fields(self):
+        self.autosave_timer.stop()
+        rec = self.db.get_record(self.selected_date)
+        before = rec.copy()
+        self._write_plans(rec)
         rec["summary"] = self.txt_summary.toPlainText()
+        if rec == before:
+            if not self._loading_ui:
+                self.lbl_status_hint.setText("已自动保存")
+            return
         self.db.save_record(self.selected_date, rec)
         self._refresh_calendar_marks()
         if not self._loading_ui:
@@ -1677,16 +1691,12 @@ class MainWindow(QWidget):
             button.style().unpolish(button)
             button.style().polish(button)
 
+    def _view_splits(self):
+        return {"vertical": self.v_splitter, "upper": self.upper_split, "lower": self.lower_split}
+
     def save_view_state(self):
         self.settings.setValue("geometry", self.saveGeometry())
-        if self._pre_focus_states:
-            states = self._pre_focus_states
-        else:
-            states = {
-                "vertical": self.v_splitter.saveState(),
-                "upper": self.upper_split.saveState(),
-                "lower": self.lower_split.saveState(),
-            }
+        states = self._pre_focus_states or {k: v.saveState() for k, v in self._view_splits().items()}
         for name, state in states.items():
             self.settings.setValue(f"splitter/{name}", state)
         self.settings.sync()
@@ -1695,11 +1705,7 @@ class MainWindow(QWidget):
         geometry = self.settings.value("geometry")
         if geometry is not None:
             self.restoreGeometry(geometry)
-        for name, splitter in (
-            ("vertical", self.v_splitter),
-            ("upper", self.upper_split),
-            ("lower", self.lower_split),
-        ):
+        for name, splitter in self._view_splits().items():
             state = self.settings.value(f"splitter/{name}")
             if state is not None:
                 splitter.restoreState(state)
@@ -1721,22 +1727,23 @@ class MainWindow(QWidget):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         is_add, minutes = dialog.values()
-        self._set_focus_minutes(current + minutes if is_add else minutes)
+        self._set_focus_minutes(self.db.get_record(self.selected_date)["focus_minutes"] + minutes if is_add else minutes)
 
-    def _set_focus_minutes(self, minutes: int, record_undo: bool = True):
-        rec = self.db.get_record(self.selected_date)
+    def _set_focus_minutes(self, minutes: int, record_undo: bool = True, *, day=None):
+        day = day or self.selected_date
+        rec = self.db.get_record(day)
         previous = rec["focus_minutes"]
         updated = max(0, int(minutes))
         if updated == previous:
             return
         if record_undo:
-            self.last_focus_change = (self.selected_date, previous)
+            self.last_focus_change = (day, previous)
         rec["focus_minutes"] = updated
-        self.db.save_record(self.selected_date, rec)
-        self._refresh_focus_ui(rec)
+        self.db.save_record(day, rec)
+        self._refresh_focus_ui(rec if day == self.selected_date else self.db.get_record(self.selected_date))
         self._refresh_calendar_marks()
         self._schedule_cloud_sync()
-        self._flash_status(f"已记录 {self.selected_date} 专注 {format_duration(updated)}")
+        self._flash_status(f"已记录 {day} 专注 {format_duration(updated)}")
 
     def _undo_focus_change(self):
         if self.last_focus_change is None or self.last_focus_change[0] != self.selected_date:
@@ -1818,6 +1825,8 @@ class MainWindow(QWidget):
 
     def _on_sync_succeeded(self, result: Dict, manual: bool):
         self._sync_worker = None
+        if self.autosave_timer.isActive() and not self._loading_ui:
+            self._save_text_fields()
         remote_data = result.get("data") or {}
         changed = self.db.merge_sync_payload(remote_data)
         server_time = str(result.get("server_time") or "")
@@ -1854,12 +1863,7 @@ class MainWindow(QWidget):
         if not self.autosave_timer.isActive():
             self._loading_ui = True
             try:
-                if plans_to_text(rec["work_plans"]) != self.txt_work_plans.toPlainText():
-                    self.txt_work_plans.setPlainText(plans_to_text(rec["work_plans"]))
-                if plans_to_text(rec["life_plans"]) != self.txt_life_plans.toPlainText():
-                    self.txt_life_plans.setPlainText(plans_to_text(rec["life_plans"]))
-                if rec.get("progress_entries", []) != self.txt_progress.get_entries():
-                    self.txt_progress.set_entries(rec.get("progress_entries", []))
+                self._load_plans(rec)
                 if rec["summary"] != self.txt_summary.toPlainText():
                     self.txt_summary.document().setUndoRedoEnabled(False)
                     try:
@@ -1901,7 +1905,7 @@ class MainWindow(QWidget):
             *(numbered_plan_lines(rec["work_plans"]) or ["无"]),
             "\n## 🏠 生活计划",
             *(numbered_plan_lines(rec["life_plans"]) or ["无"]),
-            "\n## 📈 工作进展",
+            "\n## 📈 其他进展",
             *(timestamped_progress_lines(rec.get("progress_entries", []), rec["progress"]) or ["无"]),
             f"\n## 📝 小结\n{rec['summary'].strip() or '无'}",
         ]

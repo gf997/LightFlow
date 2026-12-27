@@ -31,7 +31,9 @@ from PySide6.QtWidgets import (
 
 from database import COSMIC_LEVELS, format_duration, get_focus_level_info
 from mac_checkin import ChargeMeter, CheckButton, HabitCard, ProgressRing, RollingLabel
+from pomodoro import PomodoroCard
 from mac_style import (
+    AMBER,
     box,
     button,
     color,
@@ -44,7 +46,7 @@ from mac_style import (
     system_font,
 )
 from main_window import WEEKDAYS, MainWindow, RecordCalendarWidget
-from numbered_text_edit import NumberedTextEdit, TimestampTextEdit
+from plan_board import PlanBoard
 
 
 class Calendar(RecordCalendarWidget):
@@ -202,7 +204,7 @@ class MacWindow(MainWindow):
         col.addWidget(rule())
         col.addSpacing(16)
         row = box(gap=4)
-        row.addWidget(label("专注", "Heading"))
+        row.addWidget(label("专注统计", "Heading"))
         row.addStretch()
         seg = QFrame()
         seg.setObjectName("Segments")
@@ -348,8 +350,6 @@ class MacWindow(MainWindow):
         row.addWidget(self.lbl_date_title)
         row.addWidget(self.lbl_date_badge)
         row.addStretch(2)
-        self.brand = label("LightFlow", "Heading")
-        row.addWidget(self.brand)
         self.lbl_status_hint = label("已自动保存")
         self.lbl_status_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.lbl_status_hint.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -418,9 +418,11 @@ class MacWindow(MainWindow):
         self.hero = QWidget()
         self.tiles = box(self.hero, gap=16)
         self.habit_panel = HabitCard()
-        self.awards = HabitCard()
+        self.pomodoro = PomodoroCard(self.settings)
+        self.pomodoro.focus_finished.connect(self._credit_session)
+        self.pomodoro.notice.connect(self._flash_status)
         self.charge_panel = HabitCard()
-        for card, weight in [(self.habit_panel, 39), (self.awards, 27), (self.charge_panel, 34)]:
+        for card, weight in [(self.habit_panel, 39), (self.pomodoro, 27), (self.charge_panel, 34)]:
             card.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             self.tiles.addWidget(card, weight)
         self.hero.setFixedHeight(166)
@@ -457,47 +459,38 @@ class MacWindow(MainWindow):
             self.day_row.addWidget(child)
         self.day_row.addStretch()
         habit.addLayout(self.day_row)
+        self.achievements = QWidget()
+        pair = box(self.achievements, gap=5)
+        self.sun_count = RollingLabel(14, QFont.Weight.DemiBold, "AwardValue")
+        self.moon_count = RollingLabel(14, QFont.Weight.DemiBold, "AwardValue")
+        self.award_names = []
+        for name, glyph, tint, counter in [
+            ("太阳", "sun.max.fill", AMBER, self.sun_count),
+            ("月亮", "moon.fill", "#8a9fb6", self.moon_count),
+        ]:
+            if self.award_names:
+                divider = QFrame()
+                divider.setObjectName("HabitDivider")
+                divider.setFixedSize(1, 14)
+                pair.addSpacing(5)
+                pair.addWidget(divider)
+                pair.addSpacing(5)
+            icon = label()
+            icon.glyph = (glyph, tint)
+            icon.setFixedSize(19, 19)
+            pair.addWidget(icon)
+            caption = label(name, "AwardName")
+            self.award_names.append(caption)
+            pair.addWidget(caption)
+            pair.addWidget(counter)
+        pair.addStretch()
+        habit.addWidget(self.achievements)
         self.btn_checkin = CheckButton()
         self.btn_checkin.clicked.connect(self.toggle_checkin_for_selected_date)
         habit.addWidget(self.btn_checkin)
         habit.addStretch()
         row.addLayout(habit, 1)
 
-        medals = box(self.awards, (16, 14, 16, 14), 9, True)
-        heading = box(gap=8)
-        badge = label()
-        badge.glyph = ("rosette", "#556579")
-        badge.setFixedSize(20, 20)
-        heading.addWidget(badge)
-        heading.addWidget(label("成就", "PaneTitle"))
-        heading.addStretch()
-        medals.addLayout(heading)
-        pair = box(gap=10)
-        self.sun_count = RollingLabel(22, QFont.Weight.DemiBold, "AwardValue")
-        self.moon_count = RollingLabel(22, QFont.Weight.DemiBold, "AwardValue")
-        for name, glyph, tint, counter in [
-            ("太阳", "sun.max.fill", "#dc861c", self.sun_count),
-            ("月亮", "moon.fill", "#8a9fb6", self.moon_count),
-        ]:
-            award = QFrame()
-            award.setObjectName("Award")
-            award.setToolTip("每 30 盏灯获得一个永久太阳" if name == "太阳" else "本轮每 10 盏灯获得一个月亮")
-            stack = box(award, (0, 3, 0, 4), 0, True)
-            icon = label()
-            icon.glyph = (glyph, tint)
-            icon.setFixedSize(25, 25)
-            stack.addStretch()
-            stack.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
-            counter.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            stack.addWidget(counter)
-            stack.addWidget(label(name), 0, Qt.AlignmentFlag.AlignHCenter)
-            stack.addStretch()
-            pair.addWidget(award)
-        medals.addLayout(pair, 1)
-        self.next_sun = label()
-        self.next_sun.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.next_sun.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        medals.addWidget(self.next_sun)
         charge = box(self.charge_panel, (18, 12, 18, 12), vertical=True)
         charge.addStretch()
         header = box(gap=4)
@@ -554,12 +547,9 @@ class MacWindow(MainWindow):
     def _fit_habit(self):
         width = self.hero.width()
         small = width < 800
-        self.brand.setVisible(self.expanded and width >= 870)
         self.tiles.setSpacing(8 if small else 16)
         margin = 8 if small else 16
         self.charge_panel.layout().setContentsMargins(margin, 8, margin, 8)
-        self.awards.layout().setContentsMargins(margin, 8 if self.hero.height() < 165 else 15, margin, 10)
-        self.awards.layout().setSpacing(4 if self.hero.height() < 165 else 9)
         card = round((width - 2 * self.tiles.spacing()) * 0.39)
         wide = card >= 435
         pad = 9 if card < 300 else 16 if not wide else 24
@@ -573,8 +563,11 @@ class MacWindow(MainWindow):
         )
         self.lamp_grid.setFixedSize(size, size)
         self.info_width = card - 2 * pad - gap - size
-        self.habit_info.setSpacing(7 if self.hero.height() < 165 else 12 if not wide else 17)
-        self.btn_checkin.setFixedHeight(36 if not wide else 44)
+        self.habit_info.setSpacing(3 if self.hero.height() < 165 else 9 if not wide else 12)
+        for caption in self.award_names:
+            caption.setVisible(self.info_width >= 142)
+        self.pomodoro.fit(small, self.hero.height() < 165)
+        self.btn_checkin.setFixedHeight(30 if self.hero.height() < 165 else 35 if not wide else 40)
         self.btn_checkin.setFont(system_font(13 if not wide else 15, QFont.Weight.DemiBold))
         for item in (self.day_prefix, self.day_unit):
             item.setFont(system_font(12 if card < 300 else 14))
@@ -586,7 +579,6 @@ class MacWindow(MainWindow):
         self.lbl_habit_title.setFont(
             system_font(16 if card < 300 else 18 if not wide else 20, QFont.Weight.DemiBold)
         )
-        self.next_sun.setFont(system_font(11 if small else 12))
         self._fit_title()
 
     def _fit_title(self):
@@ -614,50 +606,49 @@ class MacWindow(MainWindow):
             widget.fontMetrics().elidedText(widget.toolTip(), Qt.TextElideMode.ElideRight, max(45, available))
         )
         remaining = 30 - self.lamp_grid._current
-        self.next_sun.setText(
-            f"距下一颗太阳还差 {remaining} 盏" if small else f"再点亮 {remaining} 盏灯，获得下一颗太阳"
-        )
+        self.achievements.setToolTip(f"每 10 盏获得一个月亮，3 个月亮兑换一颗太阳。再点亮 {remaining} 盏灯，获得下一颗太阳。")
 
     def _editors(self):
-        self.v_splitter = QSplitter(Qt.Orientation.Vertical)
-        self.upper_split = QSplitter(Qt.Orientation.Horizontal)
-        self.lower_split = QSplitter(Qt.Orientation.Horizontal)
-        self.upper_card = self.upper_split
-        self.lower_card = self.lower_split
-        for split in (self.v_splitter, self.upper_split, self.lower_split):
+        self.columns_split = QSplitter(Qt.Orientation.Horizontal)
+        self.right_split = QSplitter(Qt.Orientation.Vertical)
+        for split in self._view_splits().values():
             split.setHandleWidth(15)
             split.setChildrenCollapsible(False)
         self.body.addSpacing(15)
-        self.body.addWidget(self.v_splitter, 1)
-        self.v_splitter.addWidget(self.upper_split)
-        self.v_splitter.addWidget(self.lower_split)
-        self.work_pane, self.txt_work_plans = self._pane(
-            "工作计划", "briefcase", "添加工作计划", NumberedTextEdit, "work"
-        )
-        self.life_pane, self.txt_life_plans = self._pane(
-            "生活计划", "leaf", "添加生活计划", NumberedTextEdit, "life"
-        )
-        self.prog_pane, self.txt_progress = self._pane(
-            "工作进展", "square.3.layers.3d", "记录进展，回车自动标注时间", TimestampTextEdit, "progress"
-        )
-        self.sum_pane, self.txt_summary = self._pane(
-            "小结与复盘", "square.and.pencil", "今天有哪些收获？", QTextEdit, "summary"
-        )
-        self.txt_progress.timestamps_changed.connect(self._schedule_autosave)
-        self.txt_summary.textChanged.connect(self._ensure_summary_line_spacing)
-        self.v_splitter.setSizes([220, 300])
-        for split in (self.upper_split, self.lower_split):
-            split.setSizes([450, 450])
-        self.panes = {
-            "work": self.work_pane,
-            "life": self.life_pane,
-            "progress": self.prog_pane,
-            "summary": self.sum_pane,
-        }
+        self.body.addWidget(self.columns_split, 1)
+        self.board = PlanBoard(self)
+        self.panes = {}
+        for key, title, glyph in (("work", "工作计划", "briefcase"),
+                                  ("life", "生活计划", "leaf"),
+                                  ("summary", "小结与复盘", "square.and.pencil")):
+            pane = self._pane(title, glyph, key)
+            self.panes[key] = pane
+            if key == "work":
+                self.columns_split.addWidget(pane)
+            else:
+                self.right_split.addWidget(pane)
+        self.columns_split.addWidget(self.right_split)
+        self.columns_split.setSizes([590, 410])
+        self.right_split.setSizes([470, 530])
 
-    def _pane(self, title, glyph, placeholder, cls, key):
+    def _view_splits(self):
+        return {"plansColumns": self.columns_split, "lifeSummary": self.right_split}
+
+    def _load_plans(self, rec):
+        self.board.load(rec)
+
+    def _write_plans(self, rec):
+        self.board.snapshot(rec)
+
+    def focus_quick(self):
+        if self._focused_pane in ("life", "summary"):
+            self._leave_focus()
+        self.board.quick.setFocus()
+
+    def _pane(self, title, glyph, key):
         pane = HabitCard()
-        lower = key in ("progress", "summary")
+        pane.setMinimumSize(260 if key == "work" else 194, 155 if key == "work" else 114)
+        pane.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         col = box(pane, (19, 13, 16, 15), 9, True)
         header = box(gap=7)
         sig = label()
@@ -679,22 +670,24 @@ class MacWindow(MainWindow):
         self.focus_write_buttons[key] = expand
         header.addWidget(expand)
         col.addLayout(header)
-        editor = cls()
-        editor.setObjectName("PaperEditor")
-        editor.setFont(system_font(14))
-        editor.setAccessibleName(title)
-        editor.setAcceptRichText(False)
-        editor.setTabChangesFocus(True)
-        editor.setPlaceholderText(placeholder)
-        editor.setMinimumSize(130, 48)
-        editor.textChanged.connect(self._schedule_autosave)
-        editor.document().setDocumentMargin(1)
-        if hasattr(editor, "margin_area"):
-            editor.setViewportMargins(0, 0, 0, 0)
-            editor.update_margin_width()
-        col.addWidget(editor, 1)
-        (self.lower_split if lower else self.upper_split).addWidget(pane)
-        return pane, editor
+        if key == "summary":
+            editor = self.txt_summary = QTextEdit()
+            editor.setObjectName("PaperEditor")
+            editor.setFont(system_font(14))
+            editor.setAccessibleName(title)
+            editor.setAcceptRichText(False)
+            editor.setTabChangesFocus(True)
+            editor.setPlaceholderText("今天有哪些收获？")
+            editor.setMinimumSize(130, 44)
+            editor.document().setDocumentMargin(1)
+            editor.textChanged.connect(self._schedule_autosave)
+            editor.textChanged.connect(self._ensure_summary_line_spacing)
+            col.addWidget(editor, 1)
+        else:
+            col.addWidget(self.board.columns[key], 1)
+            if key == "work":
+                col.addWidget(self.board.footer)
+        return pane
 
     def _spawn_charge_effect(self, widget, label="+1 ⚡", milestone=False):
         # The ring and charge segments provide feedback directly at the changed value.
@@ -725,6 +718,11 @@ class MacWindow(MainWindow):
         self.remainder.set_value(remainder, f"{remainder} / 5", change=change, animate=animate)
         self.charge_meter.set_total(total, animate)
         self.charge_meter.setAccessibleName(f"充能进度 {remainder} / 5，再充能 {5 - remainder} 次点亮一盏灯")
+
+    def _credit_session(self, day, minutes):
+        # Timers follow the actual completion date even while browsing the calendar.
+        previous = self.db.get_record(day)["focus_minutes"]
+        self._set_focus_minutes(previous + minutes, day=day)
 
     def _refresh_focus_ui(self, rec):
         mins = rec["focus_minutes"]
@@ -802,7 +800,7 @@ class MacWindow(MainWindow):
             self._toggle_focus_writing(self._focused_pane)
 
     def _toggle_focus_writing(self, key):
-        splits = {"vertical": self.v_splitter, "upper": self.upper_split, "lower": self.lower_split}
+        splits = self._view_splits()
         if self._focused_pane == key:
             self._focused_pane = None
             self.hero.show()
@@ -817,11 +815,15 @@ class MacWindow(MainWindow):
                 self._pre_focus_states = {k: s.saveState() for k, s in splits.items()}
             self._focused_pane = key
             self.hero.hide()
-            self.upper_split.setVisible(key in ("life", "work"))
-            self.lower_split.setVisible(key in ("progress", "summary"))
+            self.right_split.setVisible(key != "work")
             for name, pane in self.panes.items():
                 pane.setVisible(name == key)
-            self.panes[key].findChild(QTextEdit).setFocus()
+            if key == "summary":
+                self.txt_summary.setFocus()
+            elif key == "work":
+                self.focus_quick()
+            else:
+                self.board.columns[key].focus_new()
         for name, b in self.focus_write_buttons.items():
             active = self._focused_pane == name
             mark(

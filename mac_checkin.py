@@ -12,7 +12,6 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
-    QRadialGradient,
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -24,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from mac_style import color, system_font
+from mac_style import AMBER, color, system_font
 
 
 def reduced_motion():
@@ -209,7 +208,7 @@ class ProgressRing(QAbstractButton, Meter):
         self.clicked.connect(lambda: self._celebrate("heart"))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.count = RollingLabel(31, QFont.Weight.DemiBold, "RingValue")
-        self.goal = QLabel("/30")
+        self.goal = QLabel(" / 30")
         self.goal.setObjectName("RingCaption")
         self.goal.setFont(system_font(13, QFont.Weight.Medium, tabular=True))
         self.goal.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -238,8 +237,8 @@ class ProgressRing(QAbstractButton, Meter):
             n = round(previous + (n - previous) * self.count.animation.currentValue())
         goal = self.goal.sizeHint().width() + 2
         x = (d - n - goal) // 2
-        self.count.setGeometry(0, round(d * 0.68) - 20, d - goal, 40)
-        self.goal.setGeometry(x + n, round(d * 0.68) - (7 if d < 110 else 4), goal, 19)
+        self.count.setGeometry(0, round(d * 0.63) - 20, d - goal, 40)
+        self.goal.setGeometry(x + n, round(d * 0.63) - (7 if d < 110 else 4), goal, 19)
 
     def display(self, stats, animate):
         total = stats["total_lamps"]
@@ -291,56 +290,21 @@ class ProgressRing(QAbstractButton, Meter):
         self.effect.start()
 
     def _draw_bulb(self, p):
-        # Local coordinates are in a 160-point ring, with the glass centered at (0,0).
-        k = self.brightness
-
-        def blend(cold, warm):
-            a, b = QColor(cold), QColor(warm)
-            return QColor.fromRgbF(*(x + (y - x) * k for x, y in zip(a.getRgbF(), b.getRgbF())))
-
-        def pen(ink, w):
-            return QPen(ink, w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
-
-        if k:
-            halo = QRadialGradient(0, 0, 26 + 13 * k)
-            halo.setColorAt(0, QColor(255, 198, 50, round(190 * k)))
-            halo.setColorAt(0.5, QColor(255, 190, 40, round(65 * k * k)))
-            halo.setColorAt(1, QColor(255, 178, 25, 0))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(halo)
-            p.drawEllipse(QPointF(), 39, 39)
-        glass = QPainterPath(QPointF(-6.5, 13))
-        glass.cubicTo(-6.5, 8, -14.4, 6, -14.4, -3)
-        glass.cubicTo(-14.4, -22, 14.4, -22, 14.4, -3)
-        glass.cubicTo(14.4, 6, 6.5, 8, 6.5, 13)
+        # The same flat silhouette stays in place as the light warms up.
+        cold = QColor(color("#bcc5d0", "#747986"))
+        warm = QColor(AMBER)
+        ink = QColor.fromRgbF(*(a + (b - a) * self.brightness
+                                for a, b in zip(cold.getRgbF(), warm.getRgbF())))
+        glass = QPainterPath(QPointF(-6.5, 12.5))
+        glass.cubicTo(-6.5, 7, -14.5, 5.5, -14.5, -3)
+        glass.cubicTo(-14.5, -22.3, 14.5, -22.3, 14.5, -3)
+        glass.cubicTo(14.5, 5.5, 6.5, 7, 6.5, 12.5)
         glass.closeSubpath()
-        fill = QRadialGradient(-2, -5, 19)
-        fill.setColorAt(0, blend(color("#ffffff", "#393a40"), "#fff8bf"))
-        fill.setColorAt(0.72, blend(color("#f2f4f7", "#34363d"), "#ffcf4b"))
-        fill.setColorAt(1, blend(color("#e1e6ed", "#44464e"), "#ffa727"))
-        p.setBrush(fill)
-        p.setPen(pen(blend(color("#96a2b1", "#9da6b2"), "#eda024"), 1.9))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(ink)
         p.drawPath(glass)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        wire = QPainterPath(QPointF(-2.4, 12))
-        wire.lineTo(-2.4, 4)
-        wire.cubicTo(-10, -4, -2, -6, 0, 0)
-        wire.cubicTo(2, -6, 10, -4, 2.4, 4)
-        wire.lineTo(2.4, 12)
-        p.setPen(pen(blend("#9aa6b6", "#db8613"), 1.65))
-        p.drawPath(wire)
-        p.setPen(pen(blend(color("#8492a3", "#a9b3bf"), color("#9c6731", "#edbc74")), 3))
-        for y, w in [(17, 5), (21, 3)]:
-            p.drawLine(QPointF(-w, y), QPointF(w, y))
-        if k:
-            p.setOpacity(k)
-            p.setPen(pen(QColor("#f3ae31"), 2.2))
-            for angle in [-90, -48, 0, 48, 90]:
-                p.save()
-                p.rotate(angle)
-                p.drawLine(QPointF(0, -21), QPointF(0, -21 - 4 * k))
-                p.restore()
-            p.setOpacity(1.0)
+        for y, w in ((15, 13), (20, 8)):
+            p.drawRoundedRect(QRectF(-w / 2, y, w, 2.8), 1.4, 1.4)
 
     def _draw_surprise(self, p):
         if self.effect.state() != QVariantAnimation.State.Running:
@@ -411,8 +375,8 @@ class ProgressRing(QAbstractButton, Meter):
         p.save()
         p.scale(d / 160, d / 160)
         p.save()
-        p.translate(0, -18)
-        p.scale(1.1, 1.1)
+        p.translate(0, -19)
+        p.scale(0.90, 0.90)
         if self.isDown():
             p.scale(0.93, 0.93)
         self._draw_bulb(p)

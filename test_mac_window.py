@@ -39,6 +39,121 @@ class MacWindowTests(unittest.TestCase):
         self.win.deleteLater()
         QTest.qWait(5)
 
+    @patch("pomodoro.AlertPlayer.play")
+    @patch("pomodoro.monotonic")
+    def test_clock_pause_reset_and_no_drift(self, now, chime):
+        clock = self.win.pomodoro
+        now.return_value = 10
+        self.assertEqual(clock.clock.text(), "25:00")
+        clock.action.click()
+        now.return_value += 62.75
+        clock.tick()
+        self.assertEqual(clock.clock.text(), "23:58")
+        clock.action.click()
+        now.return_value += 3400
+        clock.tick()
+        self.assertEqual(clock.clock.text(), "23:58")
+        clock.action.click()
+        now.return_value += 2
+        clock.tick()
+        self.assertEqual(clock.clock.text(), "23:56")
+        clock.reset_btn.click()
+        self.assertFalse(clock.timer.isActive())
+        self.assertEqual(clock.clock.text(), "25:00")
+        self.assertEqual(self.db.get_record(self.win.today_key)["focus_minutes"], 0)
+        chime.assert_not_called()
+
+    @patch("pomodoro.AlertPlayer.play")
+    @patch("pomodoro.monotonic")
+    def test_four_rounds_auto_breaks_and_undo(self, now, chime):
+        clock = self.win.pomodoro
+        now.return_value = 0
+        self.win._adjust_focus_minutes(8)
+        for i in range(1, 5):
+            clock.action.click()
+            now.return_value += 1500
+            clock.tick()
+            clock.tick()
+            self.assertEqual(clock.clock.text(), "15:00" if i == 4 else "05:00")
+            self.assertTrue(clock.timer.isActive())
+            now.return_value += 900
+            clock.tick()
+            self.assertFalse(clock.timer.isActive())
+            self.assertEqual(clock.mode, 0)
+            self.assertEqual(self.db.get_record(self.win.today_key)["focus_minutes"], 8 + i * 25)
+        self.assertEqual(chime.call_count, 8)
+        self.win.btn_focus_undo.click()
+        self.assertEqual(self.db.get_record(self.win.today_key)["focus_minutes"], 83)
+
+    @patch("pomodoro.AlertPlayer.play")
+    def test_timer_and_history_edits(self, chime):
+        w = self.win
+        t = w.pomodoro
+        t.toggle()
+        w._change_selected_date(-1)
+        past = w.selected_date
+        w.txt_summary.setPlainText("历史笔记")
+        t.deadline = 0
+        t.tick()
+        w._go_to_today()
+        self.assertEqual(self.db.get_record(past)["summary"], "历史笔记")
+        self.assertEqual(self.db.get_record(past)["focus_minutes"], 0)
+        self.assertEqual(self.db.get_record(w.today_key)["focus_minutes"], 25)
+        self.assertEqual(w.lbl_focus_summary.text(), "25m")
+
+    @patch("pomodoro.AlertPlayer.play")
+    def test_timer_custom_and_relaunch(self, chime):
+        from pomodoro import PomodoroCard, TimerPreferences
+        def edit(dlg):
+            dlg.inputs[0].setValue(48)
+            dlg.inputs[2].setValue(19)
+            dlg.sounds.setCurrentIndex(dlg.sounds.findData(""))
+            return dlg.DialogCode.Accepted
+        t = self.win.pomodoro
+        with patch.object(TimerPreferences, "exec", edit):
+            t.bell.click()
+        self.assertEqual(t.clock.text(), "48:00")
+        t.group.button(2).click()
+        self.assertEqual(t.clock.text(), "19:00")
+        t.group.button(0).click()
+        t.action.click()
+        t.deadline -= 93
+        t.save_on_quit()
+        other = PomodoroCard(self.settings)
+        self.assertEqual(other.clock.text(), "46:27")
+        self.assertFalse(other.timer.isActive())
+        self.assertEqual(other.sound, "")
+        other.toggle()
+        other.deadline = 0
+        other.tick()
+        self.assertEqual(other.mode, 1)
+        other.deleteLater()
+
+    @patch("pomodoro.AlertPlayer.play")
+    def test_timer_midnight_and_paused_switch(self, chime):
+        w = self.win
+        t = w.pomodoro
+        t.toggle()
+        t.toggle()
+        from PySide6.QtWidgets import QMessageBox
+        with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.No):
+            t.group.button(1).click()
+            self.assertEqual(t.group.checkedId(), 0)
+            self.assertTrue(t.started)
+        t.toggle()
+        t.deadline = 0
+        with patch('pomodoro.date') as day:
+            day.today.return_value.isoformat.return_value = '2030-01-01'
+            t.tick()
+        self.assertEqual(self.db.get_record('2030-01-01')['focus_minutes'], 25)
+        self.assertEqual(self.db.get_record(w.today_key)['focus_minutes'], 0)
+
+    def test_native_window_title_only(self):
+        self.win.resize(1400, 850)
+        self.app.processEvents()
+        self.assertEqual(self.win.windowTitle(), "LightFlow")
+        self.assertFalse(any(label.text() == "LightFlow" for label in self.win.bar.findChildren(QLabel)))
+
     def test_lightflow_card(self):
         w = self.win
         self.assertEqual(w.windowTitle(), "LightFlow")
@@ -58,23 +173,179 @@ class MacWindowTests(unittest.TestCase):
         self.assertEqual(w.btn_checkin.text(), "今日已打卡")
         self.assertEqual(w.days.value, 1)
 
+    def plan(self, title, kind="work"):
+        board = self.win.board
+        field = board.columns[kind].add
+        field.setFocus()
+        field.setText(title)
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        return board.groups[board.plans[kind][-1]["id"]]
+
     def test_daily_edit_and_restore(self):
         w = self.win
-        w.txt_work_plans.setPlainText("一\n二")
-        w.txt_life_plans.setPlainText("三")
-        w.txt_progress.setPlainText("写作\n读书")
+        board = w.board
+        one, two, life = self.plan("一"), self.plan("二"), self.plan("三", "life")
+        one.pin.click()
+        board.append(one.key, "写作")
+        board.append(life.key, "读书")
+        board.append("", "临时会议")
+        board.quick.setText("未提交")
+        two.plus.click()
+        two.input.setText("行内草稿")
         w.txt_summary.setPlainText("完成")
         w._change_selected_date(-1)
         self.assertTrue(w.history_banner.isVisible())
         self.assertEqual(w.txt_summary.toPlainText(), "")
+        self.assertEqual(board.quick.text(), "")
+        self.assertEqual(board.target(), "")
+        board.append("", "昨日")
         w._go_to_today()
-        self.assertEqual(w.txt_work_plans.toPlainText(), "一\n二")
-        self.assertEqual(w.txt_life_plans.toPlainText(), "三")
+        self.assertEqual(board.target(), one.key)
+        self.assertEqual(board.groups[two.key].input.text(), "行内草稿")
+        self.assertEqual(board.quick.text(), "未提交")
+        self.assertEqual([x["text"] for x in board.plans["work"]], ["一", "二"])
+        self.assertEqual(board.plans["life"][0]["text"], "三")
         self.assertEqual(w.txt_summary.toPlainText(), "完成")
-        self.assertTrue(w.txt_progress.get_entries()[0]["time"])
-        self.assertIn("写作", self.db.build_all_records_txt())
-        w.txt_progress.clear()
-        self.assertTrue(w.txt_progress.margin_area.isHidden())
+        self.assertTrue(w.board.other[0]["time"])
+        export = self.db.build_all_records_txt()
+        self.assertIn("1. 三\n      - ", export)
+        self.assertIn("写作", export)
+        self.assertIn("读书", export)
+        self.assertEqual([e["text"] for e in board.other], ["临时会议"])
+        board.groups[""].timeline.layout().itemAt(0).widget().remove()
+        self.assertTrue(board.groups[""].isHidden())
+
+    def test_inline_auto_save_and_fold(self):
+        w, b = self.win, self.win.board
+        g = self.plan("整理")
+        g.title.setFocus()
+        QTest.keyClick(g.title, Qt.Key.Key_End)
+        QTest.keyClick(g.title, Qt.Key.Key_Tab)
+        self.assertTrue(g.input.hasFocus())
+        g.input.setText("整理资料")
+        QTest.keyClick(g.input, Qt.Key.Key_Return)
+        self.assertEqual(b.target(), g.key)
+        self.assertRegex(g.logs[0]["time"], r"^\d{2}:\d{2}$")
+        self.assertTrue(g.logs[0]["createdAt"])
+        QTest.keyClick(g.title, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+        self.assertTrue(g.input.hasFocus())
+        QTest.keyClick(g.input, Qt.Key.Key_Escape)
+        for i in range(3):
+            b.append(g.key, str(i))
+        QTest.qWait(40)
+        self.assertTrue(g.count.isVisible())
+        g.count.click()
+        self.assertTrue(g.timeline.isHidden())
+        b.quick.setText("追加")
+        QTest.keyClick(b.quick, Qt.Key.Key_Return)
+        self.assertTrue(g.timeline.isVisible())
+        g.check.click()
+        g.title.setPlainText("已整理")
+        row = g.timeline.layout().itemAt(0).widget()
+        row.editor.setPlainText("修改")
+        QTest.qWait(430)
+        task = self.db.get_record(w.today_key)["work_plans"][0]
+        self.assertEqual(task["text"], "已整理")
+        self.assertTrue(task["done"])
+        self.assertEqual(task["logs"][0]["content"], "修改")
+        row.remove()
+        b.remove(g)
+        self.assertEqual(len(b.other), 4)
+        self.assertEqual(b.target(), "")
+        self.assertEqual(self.db.get_record(w.today_key)["work_plans"], [])
+
+    def test_quick_menu(self):
+        b = self.win.board
+        work, life = self.plan("工作"), self.plan("生活", "life")
+        work.pin.click()
+        self.win.focus_quick()
+        b.quick.setText("完成✅🌏")
+        QTest.keyClicks(b.quick, "#")
+        QTest.qWait(20)
+        self.assertTrue(b.popup.isVisible())
+        QTest.keyClick(b.popup, Qt.Key.Key_Down)
+        QTest.keyClick(b.popup, Qt.Key.Key_Return)
+        QTest.qWait(20)
+        self.assertEqual(b.target(), life.key)
+        self.assertEqual(b.quick.text(), "完成✅🌏")
+        QTest.keyClick(b.quick, Qt.Key.Key_Return)
+        self.assertEqual(life.logs[0]["content"], "完成✅🌏")
+        self.assertFalse(work.logs)
+        b.choose("")
+        b.quick.setText("其他")
+        b.send.click()
+        self.assertEqual(b.other[0]["text"], "其他")
+
+    def test_scroll_in_card(self):
+        w, b = self.win, self.win.board
+        w.resize(914, 650)
+        QTest.qWait(30)
+        self.assertEqual(set(w.panes), {"work", "life", "summary"})
+        for split, target in [(w.columns_split, .59), (w.right_split, .47)]:
+            sizes = split.sizes()
+            self.assertAlmostEqual(sizes[0]/sum(sizes), target, delta=.025)
+        start = b.footer.geometry()
+        for k in ("work", "life"):
+            g = self.plan("较长的计划标题" * 3, k)
+            for i in range(12):
+                b.append(g.key, "进展内容" * 6)
+            QTest.qWait(90)
+            col = b.columns[k]
+            self.assertEqual(col.horizontalScrollBar().maximum(), 0)
+            self.assertGreater(col.verticalScrollBar().value(), 0)
+            row = g.timeline.layout().itemAt(11).widget()
+            self.assertLessEqual(row.mapTo(col.viewport(), row.rect().bottomLeft()).y(), col.viewport().height())
+            self.assertEqual(b.footer.geometry(), start)
+        self.assertEqual(w.height(), 650)
+
+    def test_sync_while_typing(self):
+        w = self.win
+        group = self.plan("报告")
+        w.board.append(group.key, "初稿")
+        group.title.setPlainText("年度报告")
+        self.assertTrue(w.autosave_timer.isActive())
+        w._on_sync_succeeded({"data":{"daily_records":[{
+            "date_key": w.today_key, "progress_updated_at":"2099-01-01T11:00:00Z",
+            "progress_entries":[{"id":"mobile","time":"12:20","text":"外出"}],
+        }]}}, False)
+        self.assertEqual(w.board.other[0]["text"], "外出")
+        rec = self.db.get_record(w.today_key)
+        task = rec["work_plans"][0]
+        self.assertEqual(task["text"], "年度报告")
+        self.assertEqual(task["logs"][0]["content"], "初稿")
+        old_client = {"daily_records":[{"date_key": w.today_key, "work_plans":["年度报告"],
+                                        "plans_updated_at":"2099-01-02T12:00:00Z"}]}
+        self.db.merge_sync_payload(old_client)
+        self.assertEqual(self.db.get_record(w.today_key)["work_plans"][0]["logs"], task["logs"])
+        self.assertFalse(self.db.merge_sync_payload(old_client))
+
+    def test_add_tab_and_blur(self):
+        b = self.win.board
+        field = b.columns["work"].add
+        field.setFocus()
+        QTest.keyClicks(field, "hello")
+        QTest.keyClick(field, Qt.Key.Key_Tab)
+        task = b.plans["work"][0]
+        self.assertTrue(b.groups[task["id"]].input.hasFocus())
+        field.setFocus()
+        QTest.keyClicks(field, "next")
+        b.quick.setFocus()
+        self.assertEqual(len(b.plans["work"]), 2)
+        self.assertTrue(b.quick.hasFocus())
+
+    def test_legacy_progress_readonly(self):
+        w = self.win
+        self.db.save_record(w.today_key, {"progress": "旧记录"})
+        self.db.conn.execute("""UPDATE daily_records SET progress_entries='[]', work_plans='["工作"]'
+                                WHERE date_key=?""", (w.today_key,))
+        self.db.conn.commit()
+        w.load_date_view(w.today_key)
+        old = self.db.conn.total_changes
+        self.assertEqual(w.board.other[0]["text"], "旧记录")
+        self.assertEqual(w.board.plans["work"][0]["text"], "工作")
+        w._change_selected_date(-1)
+        w._go_to_today()
+        self.assertEqual(self.db.conn.total_changes, old)
 
     def test_lamp_and_charge(self):
         w = self.win
@@ -219,14 +490,14 @@ class MacWindowTests(unittest.TestCase):
     def test_cards_and_next_sun(self):
         w = self.win
         self.assertEqual(w.tiles.count(), 3)
-        self.assertIn("30", w.next_sun.text())
+        self.assertIn("30", w.achievements.toolTip())
         w.btn_checkin.click()
-        self.assertIn("29", w.next_sun.text())
+        self.assertIn("29", w.achievements.toolTip())
         self.assertEqual(w.days.value, 1)
         w.resize(914, 650)
         self.app.processEvents()
-        self.assertLess(w.habit_panel.geometry().right(), w.awards.x())
-        self.assertLess(w.awards.geometry().right(), w.charge_panel.x())
+        self.assertLess(w.habit_panel.geometry().right(), w.pomodoro.x())
+        self.assertLess(w.pomodoro.geometry().right(), w.charge_panel.x())
         self.assertLessEqual(w.charge_panel.geometry().right(), w.hero.width())
 
     def test_focus_restore(self):
@@ -265,10 +536,9 @@ class MacWindowTests(unittest.TestCase):
         w = self.win
         ui = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
         for editor in (
-            w.txt_progress,
             w.txt_summary,
-            w.txt_work_plans,
-            w.txt_life_plans,
+            self.plan("工作").title,
+            self.plan("生活", "life").title,
         ):
             font = editor.document().defaultFont()
             self.assertEqual(font.families()[0], ui.family())

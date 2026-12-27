@@ -1,4 +1,4 @@
-LightFlow 1.5.1 for macOS arm64
+LightFlow 1.7.0 for macOS arm64
 The LightFlow license and Claude exclusions apply only to the original work.
 Third-party software remains under its own terms.
 

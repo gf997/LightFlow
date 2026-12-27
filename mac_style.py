@@ -12,6 +12,9 @@ from PySide6.QtWidgets import (
 )
 
 
+AMBER = "#dc861c"
+
+
 # Use the macOS UI family provided by Cocoa. The display name "SF Pro Text"
 # isn't necessarily installed as an addressable font. Explicit SC fallback
 # lets Qt match PingFang's Regular, Medium and Semibold faces independently.
@@ -143,7 +146,13 @@ def sheet():
     QLabel {{ background:transparent; border:none; }}
     QWidget#RootContainer {{background:{color("#f5f6fa", "#202124")};}}
     QFrame#Rail {{background:{color("#f8f9fb", "#26272b")};border-right:1px solid {separator};}}
-    QFrame#Award {{background:{color("#f5f5f8", "#37383e")};border-radius:10px;}}
+    QPushButton#ClockTab {{font-size:12pt; padding:0; border-radius:6px;}}
+    QPushButton#ClockTab:checked {{background:{fill}; font-weight:500;}}
+    QPushButton#ClockAction {{padding:0; border-radius:15px; color:white; background:#d97706; font-weight:600;}}
+    QPushButton#ClockAction:hover {{background:#c96a05;}}
+    QPushButton#ClockAction:pressed {{background:#b55e07;}}
+    QPushButton#ClockReset {{background:{hover}; padding:0; border-radius:15px;}}
+    QPushButton#ClockReset:hover {{background:{pressed};}}
     QFrame#RoundBadge {{background:{color("#f1f4f8","#394254")};border-radius:11px;}}
     QLabel#RoundNumber {{color:{color("#526078","#d3dded")};}}
     QLabel#Level {{background:{color("#e6ecf4", "#394254")};color:{color("#415573", "#d3dded")};border-radius:6px;padding:3px 7px;}}
@@ -185,6 +194,26 @@ def sheet():
     QPushButton#ChargeDetail {{padding:0;}}
     QScrollArea, QScrollArea > QWidget > QWidget, QCalendarWidget, QCalendarWidget QTableView {{ background:transparent;border:none; outline:none;selection-background-color:transparent;}}
     QTextEdit#PaperEditor {{background:{color("#ffffff", "#2b2c30")}; color:{text}; border:none; padding:0;selection-background-color:{sel};selection-color:white;}}
+    QScrollArea#PlanList QScrollBar:vertical {{width:7px; margin:0; background:transparent; border:none;}}
+    QScrollArea#PlanList QScrollBar::handle:vertical {{min-height:24px; border-radius:3px; background:{color("#d4d7dd","#53555e")};}}
+    QScrollArea#PlanList QScrollBar::sub-line:vertical, QScrollArea#PlanList QScrollBar::add-line:vertical {{height:0; border:none;}}
+    QScrollArea#PlanList QScrollBar::sub-page:vertical, QScrollArea#PlanList QScrollBar::add-page:vertical {{background:transparent;}}
+    QFrame#PlanHeader {{background:transparent; border-radius:7px;}}
+    QFrame#PlanHeader[active="true"] {{background:{color("#fff5e8", "#473728")};}}
+    QFrame#Timeline {{border:0; border-left:1px solid {color("#e1e4ea", "#52535a")};}}
+    QTextEdit#PlanText, QTextEdit#LogText {{border:1px solid transparent; border-radius:4px; padding:1px 2px; background:transparent; color:{text};}}
+    QTextEdit#LogText {{color:{color("#484e59","#d1d2d7")};}}
+    QTextEdit#PlanText[done="true"] {{color:{hint};}}
+    QTextEdit#PlanText:focus, QTextEdit#LogText:focus {{border-color:{AMBER};}}
+    QPushButton#PlanTool, QPushButton#LogTime, QPushButton#LogCount {{padding:0; color:{color("#818692", "#aaacb4")}; border:none; border-radius:5px;}}
+    QPushButton#LogCount {{font-size:11pt;padding:0 3px; background:{hover};}}
+    QPushButton#LogTime:hover, QPushButton#PlanTool:hover, QPushButton#LogCount:hover {{background:{hover}; color:{text};}}
+    QLineEdit#NewPlan, QLineEdit#QuickLog {{border:1px solid transparent; background:transparent; padding:0 4px; border-radius:6px;}}
+    QLineEdit#NewPlan:focus, QLineEdit#InlineLog:focus {{border:1px solid {AMBER};}}
+    QFrame#QuickLogBox {{background:{color("#fafbfc","#252629")}; border:1px solid {separator}; border-radius:10px;}}
+    QFrame#QuickLogBox[editing="true"] {{border-color:{AMBER};}}
+    QPushButton#TargetChip {{background:{color("#eceff3","#3c3f46")}; color:{color("#555d6b","#dadde6")}; border-radius:12px; font-size:12pt; padding:0 9px;}}
+    QPushButton#TargetChip:hover {{background:{pressed};}}
     QSplitter::handle {{background:transparent;}}
     QSplitter::handle:hover {{background:{hover};border-radius:6px;}}
     QFrame#HistoryBanner {{background:{color("#fff2ce", "#4d3c27")};border-radius:9px;}}

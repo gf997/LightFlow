@@ -32,6 +32,20 @@ class HabitManagementTests(unittest.TestCase):
             self.db.add_micro_checkin("2026-03-18", "备注")
         self.initial = self.db.export_sync_payload()
 
+    def test_first_sync_keeps_existing_cloud_habit(self):
+        with tempfile.TemporaryDirectory() as root:
+            fresh = PetFlowDB(str(Path(root) / "fresh.db"))
+            try:
+                cloud = dict(self.initial["habit"], updated_at="2024-01-01T00:00:00.000000Z")
+                self.assertLess(fresh.export_sync_payload()["habit"]["updated_at"], cloud["updated_at"])
+                fresh.merge_sync_payload(dict(self.initial, habit=cloud))
+                self.assertEqual(fresh.export_sync_payload()["habit"], cloud)
+                self.assertEqual(fresh.get_lamp_stats()["base_checkins"], 18)
+                fresh.rename_habit("夜读")
+                self.assertGreater(fresh.export_sync_payload()["habit"]["updated_at"], cloud["updated_at"])
+            finally:
+                fresh.close()
+
     def test_rename_preserves_dates_and_sync_timestamps(self):
         dlg = HabitSwitchDialog(self.db)
         self.assertEqual(dlg.mode.currentIndex(), 0)

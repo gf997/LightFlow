@@ -107,19 +107,76 @@ def get_focus_level_info(minutes: int) -> Dict[str, Any]:
     }
 
 
-def _normalize_progress_entries(raw_entries: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+def _legacy_id(*parts):
+    # Stable across reads and devices without rewriting the legacy database.
+    return uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(parts, ensure_ascii=False)).hex
+
+
+def _normalize_progress_entries(raw_entries, day=""):
     normalized = []
-    for item in raw_entries:
-        text = str(item.get("text", ""))
-        ts = str(item.get("time", "")).strip()
-        entry_id = str(item.get("id", "")).strip()
-        if text.strip() and not entry_id:
-            entry_id = uuid.uuid4().hex[:12]
-        entry = {"time": ts, "text": text}
-        if entry_id:
-            entry["id"] = entry_id
+    if isinstance(raw_entries, str):
+        raw_entries = text_to_progress_entries(raw_entries)
+    for i, raw in enumerate(raw_entries or []):
+        item = raw if isinstance(raw, dict) else {"text": str(raw)}
+        text = str(item.get("text", item.get("content", "")) or "")
+        ts = str(item.get("time") or "").strip()
+        entry = dict(item, time=ts, text=text)
+        if text.strip():
+            entry["id"] = str(item.get("id") or _legacy_id(day, "progress", i, ts, text))
+            created = item.get("createdAt") or item.get("added_at")
+            if created:
+                entry["createdAt"] = entry["added_at"] = created
         normalized.append(entry)
     return normalized
+
+
+def _normalize_plans(raw, day, kind):
+    plans = []
+    if isinstance(raw, str):
+        raw = raw.splitlines()
+    for i, value in enumerate(raw or []):
+        item = dict(value) if isinstance(value, dict) else {"text": str(value)}
+        item["text"] = str(item.get("text", ""))
+        item.setdefault("done", False)
+        item["id"] = str(item.get("id") or _legacy_id(day, kind, i, item["text"]))
+        logs = []
+        for j, raw_log in enumerate(item.get("logs") or []):
+            log = dict(raw_log) if isinstance(raw_log, dict) else {"content": str(raw_log)}
+            log["id"] = str(log.get("id") or _legacy_id(item["id"], j))
+            log["time"] = str(log.get("time") or "")
+            log["createdAt"] = str(log.get("createdAt") or log.get("added_at") or "")
+            log["content"] = str(log.get("content", log.get("text")) or "")
+            logs.append(log)
+        item["logs"] = logs
+        plans.append(item)
+    return plans
+
+
+def _incoming_plans(raw, day, kind, local):
+    # Older clients may send only titles. An explicit logs=[] is a real deletion.
+    raw = raw.splitlines() if isinstance(raw, str) else raw or []
+    plans = _normalize_plans(raw, day, kind)
+    previous = {p["id"]: p for p in local}
+    used = {p["id"] for p in plans}
+    for source, plan in zip(raw, plans):
+        if isinstance(source, dict) and "logs" in source:
+            continue
+        old = previous.get(plan["id"])
+        if not old and not (isinstance(source, dict) and source.get("id")):
+            matches = [p for p in local if p["text"] == plan["text"] and p["id"] not in used]
+            if len(matches) == 1:
+                old = matches[0]
+        if old:
+            plan["id"], plan["logs"] = old["id"], old["logs"]
+            used.add(old["id"])
+    return plans
+
+
+def _daily_entries(day, raw, text):
+    entries = _normalize_progress_entries(raw, day)
+    if text and not any(e["text"].strip() for e in entries):
+        return _normalize_progress_entries(text_to_progress_entries(text), day)
+    return entries
 
 
 def get_app_data_dir() -> str:
@@ -301,12 +358,14 @@ class PetFlowDB:
         cur = self.conn.cursor()
         row = cur.execute("SELECT id FROM active_habit WHERE id = 1").fetchone()
         if not row:
+            # A local placeholder must lose to an existing synced name on first launch.
+            # A deliberate rename still gets its own current timestamp.
             cur.execute(
                 """
                 INSERT INTO active_habit (id, habit_name, pet_name, species, color, target_days, check_in_count, checked_dates, updated_at)
                 VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                ("早起阅读 30 分钟", "橘宝", "cat", "#f59e0b", 30, 0, "[]", utc_now_iso()),
+                ("早起阅读 30 分钟", "橘宝", "cat", "#f59e0b", 30, 0, "[]", "1970-01-01T00:00:00.000000Z"),
             )
             self.conn.commit()
 
@@ -706,18 +765,13 @@ class PetFlowDB:
         focus_minutes = self._extract_focus_minutes(row)
         progress_text = row["progress"] or ""
         raw_entries = json.loads(row["progress_entries"] or "[]") if "progress_entries" in row.keys() else []
-        if raw_entries:
-            entries = _normalize_progress_entries(raw_entries)
-            if not progress_text and any(e["text"].strip() for e in entries):
-                progress_text = progress_entries_to_text(entries)
-        elif progress_text:
-            entries = _normalize_progress_entries(text_to_progress_entries(progress_text))
-        else:
-            entries = []
+        entries = _daily_entries(date_key, raw_entries, progress_text)
+        if not progress_text and any(e["text"].strip() for e in entries):
+            progress_text = progress_entries_to_text(entries)
         return {
             "date_key": row["date_key"],
-            "work_plans": json.loads(row["work_plans"] or "[]"),
-            "life_plans": json.loads(row["life_plans"] or "[]"),
+            "work_plans": _normalize_plans(json.loads(row["work_plans"] or "[]"), date_key, "work"),
+            "life_plans": _normalize_plans(json.loads(row["life_plans"] or "[]"), date_key, "life"),
             "pomo_count": int(row["pomo_count"] or 0),
             "focus_minutes": focus_minutes,
             "progress": progress_text,
@@ -730,7 +784,7 @@ class PetFlowDB:
             "plans_updated_at": row["plans_updated_at"] or "",
         }
 
-    def save_record(self, date_key: str, record: Dict[str, Any]):
+    def save_record(self, date_key: str, record: Dict[str, Any], *, from_sync=False):
         existing = self.get_record(date_key)
         now_iso = utc_now_iso()
         focus_minutes = max(0, int(record.get("focus_minutes", 0)))
@@ -740,17 +794,12 @@ class PetFlowDB:
         if "focus_minutes" in record:
             pomo_count = focus_minutes // 50
 
-        if "progress_entries" in record:
-            entries = _normalize_progress_entries(record.get("progress_entries", []))
-            progress_text = record.get("progress") if record.get("progress") is not None else progress_entries_to_text(entries)
-            if not entries and progress_text:
-                entries = _normalize_progress_entries(text_to_progress_entries(progress_text))
-        else:
-            progress_text = record.get("progress", "")
-            entries = _normalize_progress_entries(text_to_progress_entries(progress_text)) if progress_text else []
-
-        work_plans = record.get("work_plans", [])
-        life_plans = record.get("life_plans", [])
+        progress_text = record.get("progress", "")
+        entries = _daily_entries(date_key, record.get("progress_entries"), progress_text)
+        if not progress_text:
+            progress_text = progress_entries_to_text(entries)
+        work_plans = _normalize_plans(record.get("work_plans"), date_key, "work")
+        life_plans = _normalize_plans(record.get("life_plans"), date_key, "life")
         summary = record.get("summary", "")
         tomorrow = record.get("tomorrow", "")
 
@@ -771,7 +820,12 @@ class PetFlowDB:
         ):
             plans_updated_at = now_iso
 
-        updated_at = record.get("updated_at") or now_iso
+        if from_sync:
+            # Preserve the server's field versions so the next poll is idempotent.
+            focus_updated_at = record["focus_updated_at"]
+            progress_updated_at = record["progress_updated_at"]
+            plans_updated_at = record["plans_updated_at"]
+        updated_at = max(record.get("updated_at") or now_iso, plans_updated_at, progress_updated_at, focus_updated_at)
         self.conn.execute(
             """
             INSERT INTO daily_records
@@ -837,7 +891,7 @@ class PetFlowDB:
                 "pomo_count": int(row["pomo_count"] or 0),
                 "focus_minutes": self._extract_focus_minutes(row),
                 "progress": row["progress"] or "",
-                "progress_entries": raw_entries,
+                "progress_entries": _normalize_progress_entries(raw_entries, row["date_key"]),
                 "summary": row["summary"] or "",
                 "tomorrow": row["tomorrow"] or "",
             }
@@ -1168,10 +1222,13 @@ class PetFlowDB:
             r_plans_ts = str(r_rec.get("plans_updated_at") or "")
             l_plans_ts = str(local_rec.get("plans_updated_at") or "")
             if r_plans_ts > l_plans_ts:
-                merged["work_plans"] = r_rec.get("work_plans", [])
-                merged["life_plans"] = r_rec.get("life_plans", [])
-                merged["summary"] = r_rec.get("summary", "")
-                merged["tomorrow"] = r_rec.get("tomorrow", "")
+                for kind in ("work", "life"):
+                    field = kind + "_plans"
+                    if field not in r_rec:
+                        continue
+                    merged[field] = _incoming_plans(r_rec[field], d_key, kind, local_rec[field])
+                merged["summary"] = r_rec.get("summary", local_rec["summary"])
+                merged["tomorrow"] = r_rec.get("tomorrow", local_rec["tomorrow"])
                 merged["plans_updated_at"] = r_plans_ts
                 rec_dirty = True
 
@@ -1185,7 +1242,7 @@ class PetFlowDB:
             r_prog_ts = str(r_rec.get("progress_updated_at") or "")
             l_prog_ts = str(local_rec.get("progress_updated_at") or "")
             if r_prog_ts > l_prog_ts:
-                r_entries = _normalize_progress_entries(r_rec.get("progress_entries", []))
+                r_entries = _daily_entries(d_key, r_rec.get("progress_entries"), r_rec.get("progress", ""))
                 merged["progress_entries"] = r_entries
                 merged["progress"] = progress_entries_to_text(r_entries)
                 merged["progress_updated_at"] = r_prog_ts
@@ -1199,7 +1256,7 @@ class PetFlowDB:
                     merged["focus_updated_at"],
                     merged["progress_updated_at"],
                 )
-                self.save_record(d_key, merged)
+                self.save_record(d_key, merged, from_sync=True)
                 changed = True
 
         self.conn.commit()
@@ -1272,7 +1329,7 @@ class PetFlowDB:
                 lines.extend([f"  {line}" for line in numbered_plan_lines(rec["work_plans"])] or ["  无"])
                 lines.append("[生活计划]")
                 lines.extend([f"  {line}" for line in numbered_plan_lines(rec["life_plans"])] or ["  无"])
-                lines.append("[工作进展]")
+                lines.append("[其他进展]")
                 prog_lines = timestamped_progress_lines(rec.get("progress_entries", []), rec["progress"])
                 lines.extend([f"  {line}" for line in prog_lines] or ["  无"])
                 lines.append("[小结]")

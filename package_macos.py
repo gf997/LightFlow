@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 
 APP_NAME = "LightFlow"
 BUNDLE_ID = "com.petflow.desktop"
-DEFAULT_VERSION = "1.5.1"
+DEFAULT_VERSION = "1.7.0"
 MIN_MACOS_VERSION = "12.0"
 DIST_DIR = ROOT / "dist"
 APP_BUNDLE = DIST_DIR / f"{APP_NAME}.app"
