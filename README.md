@@ -4,7 +4,7 @@
 
 LightFlow 是一款集**日常工作记录**与**习惯打卡**于一体的 macOS 应用。早上列出工作和生活计划，白天记下专注时长和每一步进展，晚上对照时间戳复盘。完成想坚持的习惯，就为今天点亮一盏灯。计划之外的小事，也可以用「充能」记下来。
 
-[下载 macOS 安装包](https://github.com/gf997/LightFlow/releases/download/v1.5.1/LightFlow-1.5.1-macOS-arm64.dmg) · [安装说明](#下载安装) · [版本记录](https://github.com/gf997/LightFlow/releases)
+[下载 macOS 安装包](https://github.com/gf997/LightFlow/releases/download/v1.5.1/LightFlow-1.5.1-macOS-arm64.dmg) · [多端使用与技术路线](#多端使用与技术路线) · [安装说明](#下载安装) · [版本记录](https://github.com/gf997/LightFlow/releases)
 
 ![LightFlow 主界面，左侧是日历、专注时间与长期待办，右侧是习惯打卡、成就、充能和每日记录](LightFlow.png)
 
@@ -77,6 +77,33 @@ LightFlow 是一款集**日常工作记录**与**习惯打卡**于一体的 macO
 
 通过日历回看某一天的计划、进展和复盘。按 ⌘[ 或 ⌘] 切换日期，⌘T 回到今天。按 ⌘1 至 ⌘4 放大对应编辑区，Esc 还原。⇧⌘C 复制当日记录，⌥⌘E 导出全部记录。
 
+## 多端使用与技术路线
+
+**在 Mac 上安排和复盘，在手机上随手记。** 只用 Mac 时，下载应用就能离线使用，无需注册或部署服务。如果想在两端接着写，可以在自己的 Cloudflare 账户里部署同步服务和手机网页。
+
+比如，上午在 Mac 上把「确认交付日期」列入工作计划。下午外出时收到回复，用手机记一条「已确认周五交付」。回到 Mac 同步后，这条记录会带着时间戳出现在当天的工作进展里。晚上复盘时，就能把原来的计划和实际进展放在一起看。
+
+| 端 | 适合做什么 | 技术与发布方式 |
+| --- | --- | --- |
+| macOS 桌面端 | 制订计划、记录进展、管理习惯、查看专注统计和复盘 | Python + PySide6，SQLite 本地存储。[下载 Apple Silicon 版 DMG](https://github.com/gf997/LightFlow/releases/latest) |
+| 手机网页端 | 点灯、充能、追加工作进展、记录专注时间、管理长期待办 | 浏览器访问，由自托管的 Worker 提供页面。已提供网页源码，无需安装手机应用 |
+| 同步服务 | 接收两端的记录，合并变更，保存云端副本 | TypeScript + Cloudflare Workers + D1。[下载手机网页、服务端和建表脚本](cloud_worker-source.zip) 自行部署 |
+
+### 数据怎样在两端流转
+
+- **Mac 先保存到本机。** 开启自动同步后，修改记录会触发同步，应用还会每 30 秒检查一次更新。也可以手动同步。离线期间仍可在 Mac 上记录，联网后再同步。
+- **手机联网写入。** 手机网页通过 HTTPS 把新记录发给同一个 Worker，由它写入 D1。Mac 下次同步时取回合并后的记录，写入本地 SQLite。
+- **同步范围。** 当前习惯及打卡、充能、长期待办和每日记录都会参与同步。每日记录包含计划、工作进展、专注时间和复盘。历史习惯归档只保存在本机。升级前请先退出应用并备份本机数据。
+
+### 如何连接自己的同步服务
+
+1. 解压[同步服务源码](cloud_worker-source.zip)，创建 D1 数据库，按顺序执行 `migrations/` 里的建表脚本。
+2. 按 `cloudflare.config.ts` 中的说明设置数据库 ID，确认 D1 绑定名为 `DB`。将自己的 `SYNC_TOKEN` 配置为 Worker Secret，部署 Worker。
+3. 在 Mac 的「设置 → 云同步设置」中填入 Worker 的 HTTPS 地址与令牌，完成首次同步。
+4. 在手机浏览器打开同一地址，用同一令牌连接。网页会在浏览器本地保存令牌，请仅在自己的设备上使用。
+
+项目提供可自行部署的源码，不提供公共同步服务器。请勿将令牌、数据库或个人记录提交到公开仓库。
+
 ## 下载安装
 
 [下载 LightFlow 1.5.1 · macOS DMG](https://github.com/gf997/LightFlow/releases/download/v1.5.1/LightFlow-1.5.1-macOS-arm64.dmg) · Apple Silicon（M 系列）· macOS 12 或更高版本。无需安装 Python。打开镜像，把 LightFlow 拖入 Applications。升级前请退出旧版并备份数据。
@@ -101,16 +128,6 @@ bash build_macos.sh
 ```
 
 本地构建产物位于 dist/。1.5.1 起，macOS 安装镜像通过 GitHub Releases 单独提供。
-
-## 数据与同步
-
-无需注册即可使用本地功能。LightFlow 沿用旧版 PetFlow 的 SQLite 数据库和偏好设置。**升级前请先退出旧版并备份整个数据目录**，无需重命名或移动数据库。
-
-```text
-~/Library/Application Support/PetFlow/petflow.db
-```
-
-云同步默认需要自行配置。可选的 [Cloudflare Worker、D1 建表脚本与手机网页源码](cloud_worker-source.zip) 独立提供。解压后请自行创建 D1、设置 PETFLOW_D1_ID、执行 migrations 中的 SQL，并通过 Worker Secret 设置 SYNC_TOKEN。桌面端在「设置 → 云同步设置」填入自己的 HTTPS 地址与令牌。不要把令牌、数据库或个人导出文件提交到 GitHub。历史习惯归档只保存在本机。同步服务未随本仓库部署。
 
 ## 许可与贡献
 
