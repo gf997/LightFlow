@@ -27,8 +27,10 @@ from PySide6.QtWidgets import (
     QTextEdit,
     QToolTip,
     QWidget,
+    QWidgetAction,
 )
 
+from cosmic_widget import CosmicBadgeWidget, CosmicTrackWidget, level_ink
 from database import COSMIC_LEVELS, format_duration, get_focus_level_info
 from mac_checkin import ChargeMeter, CheckButton, HabitCard, ProgressRing, RollingLabel
 from pomodoro import PomodoroCard
@@ -165,6 +167,7 @@ class MacWindow(MainWindow):
             self.setStyleSheet(style)
         self.hero.update()
         self.lamp_grid.update()
+        self._color_focus_level()
         self.calendar.refresh()
         for btn in self.findChildren(QPushButton):
             if hasattr(btn, "glyph"):
@@ -222,7 +225,10 @@ class MacWindow(MainWindow):
         col.addSpacing(9)
         duration = box(gap=5)
         self.lbl_focus_summary = RollingLabel(26, role="Duration")
-        self.lbl_focus_level = label("", "Level")
+        self.focus_level = 0
+        self.lbl_focus_level = button("专注等级", tip="查看全部专注等级", action=self._show_levels,
+                                      style="Level", height=25)
+        self.lbl_focus_level.setFont(system_font(12, QFont.Weight.DemiBold))
         self.btn_focus_undo = button(
             "", "arrow.uturn.backward", "撤销专注时长修改", self._undo_focus_change, "Small", 14, height=24
         )
@@ -239,11 +245,12 @@ class MacWindow(MainWindow):
         col.addSpacing(7)
         self.lbl_focus_next = label()
         col.addWidget(self.lbl_focus_next)
-        self.focus_track = button(
-            "专注等级", "globe", "查看全部专注等级", self._show_levels, "LevelList", 16, "quiet", 26
-        )
+        self.focus_track = CosmicTrackWidget(preview_locked=True)
+        self.focus_track.clicked.connect(self._show_levels)
+        self.focus_track.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.focus_track.setFixedHeight(27)
         col.addSpacing(4)
-        col.addWidget(self.focus_track, 0, Qt.AlignmentFlag.AlignLeft)
+        col.addWidget(self.focus_track)
         col.addSpacing(7)
         quick = box(gap=4)
         for title, delta in [("+25m", 25), ("+50m", 50), ("+1h", 60)]:
@@ -309,18 +316,44 @@ class MacWindow(MainWindow):
         col.addWidget(self.summary_btn, 0, Qt.AlignmentFlag.AlignLeft)
         return rail
 
+    def _color_focus_level(self):
+        ink = level_ink(self.focus_level)
+        r, g, b, _ = QColor(ink).getRgb()
+        self.lbl_focus_level.setStyleSheet(
+            f"QPushButton#Level {{color:{ink};background:rgba({r},{g},{b},0.12);border-radius:7px;}}"
+            f"QPushButton#Level:hover {{background:rgba({r},{g},{b},0.21);}}"
+        )
+        self.focus_progress.setStyleSheet(f"QProgressBar::chunk {{background:{ink};border-radius:2px;}}")
+        self.focus_track.update()
+
     def _show_levels(self):
         menu = QMenu(self)
-        minutes = self.db.get_focus_summary(self.selected_date)["today_minutes"]
+        action = QWidgetAction(menu)
+        panel = QWidget()
+        col = box(panel, (12, 7, 12, 7), 5, True)
+        col.addWidget(label("当日专注等级", "Heading"))
         for tier in COSMIC_LEVELS[1:]:
-            action = menu.addAction(
-                f"Lv.{tier['level']}   {tier['name']}   ·   {format_duration(tier['min_minutes'])}"
-            )
-            action.setCheckable(True)
-            action.setChecked(minutes >= tier["min_minutes"])
-            action.setEnabled(False)
-        menu.exec(self.focus_track.mapToGlobal(self.focus_track.rect().bottomLeft()))
-        menu.deleteLater()
+            level = tier["level"]
+            row = box(gap=9)
+            badge = CosmicBadgeWidget(29)
+            badge.set_level(level)
+            row.addWidget(badge)
+            name = label(f"Lv.{level}  {tier['name']}", "LevelName")
+            name.setStyleSheet(f"color:{level_ink(level)};font-weight:600;")
+            row.addWidget(name)
+            row.addStretch()
+            row.addWidget(label(format_duration(tier["min_minutes"])))
+            status = label("当前" if level == self.focus_level else "已解锁" if level < self.focus_level else "未解锁")
+            if level == self.focus_level:
+                status.setStyleSheet(f"color:{level_ink(level)};font-weight:600;")
+            status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            status.setFixedWidth(45)
+            row.addWidget(status)
+            col.addLayout(row)
+        action.setDefaultWidget(panel)
+        menu.addAction(action)
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(self.focus_track.mapToGlobal(self.focus_track.rect().bottomLeft()))
 
     def _show_summary(self):
         s = self.db.get_lamp_stats(self.selected_date)
@@ -730,20 +763,26 @@ class MacWindow(MainWindow):
         totals = self.db.get_focus_summary(self.selected_date)
         key = {"day": "today_minutes", "week": "week_minutes", "total": "total_minutes"}[self.focus_period]
         self.lbl_focus_summary.set_value(totals[key], format_duration(totals[key]))
-        points = 20 if len(self.lbl_focus_summary.text()) > 7 else 26
+        length = len(self.lbl_focus_summary.text())
+        points = 17 if length > 9 else 20 if length >= 7 else 26
         self.lbl_focus_summary.setFont(system_font(points, QFont.Weight.Medium, tabular=True))
         self.lbl_focus_summary.setToolTip(
             f"当日 {format_duration(mins)} · 本周 {format_duration(totals['week_minutes'])} · 累计 {format_duration(totals['total_minutes'])}"
         )
         self.focus_period_buttons[self.focus_period].setChecked(True)
-        self.lbl_focus_level.setText(f"{tier['name']}  Lv.{tier['level']}")
+        if self.focus_level != tier["level"]:
+            self.focus_level = tier["level"]
+            self._color_focus_level()
+        name = f"{tier['name']}  Lv.{self.focus_level}"
+        self.lbl_focus_level.setText(name + "  ›")
+        self.lbl_focus_level.setAccessibleName(f"当日{name}，查看全部专注等级")
         self.lbl_focus_next.setText(
             f"当日再专注 {tier['remaining_minutes']} 分钟解锁「{tier['next_name']}」"
             if tier["next_level"]
             else "已解锁全部宇宙等级"
         )
         self.focus_progress.setValue(tier["progress_pct"])
-        self.focus_track.setText(f"{tier['name']} Lv.{tier['level']}   ›")
+        self.focus_track.set_minutes(mins, self.focus_level)
         self.btn_focus_undo.setVisible(
             bool(self.last_focus_change and self.last_focus_change[0] == self.selected_date)
         )

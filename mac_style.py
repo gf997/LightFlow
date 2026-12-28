@@ -155,7 +155,6 @@ def sheet():
     QPushButton#ClockReset:hover {{background:{pressed};}}
     QFrame#RoundBadge {{background:{color("#f1f4f8","#394254")};border-radius:11px;}}
     QLabel#RoundNumber {{color:{color("#526078","#d3dded")};}}
-    QLabel#Level {{background:{color("#e6ecf4", "#394254")};color:{color("#415573", "#d3dded")};border-radius:6px;padding:3px 7px;}}
     QFrame#Rule, QFrame#HDivider {{ background:{separator}; max-height:1px; }}
     QLabel#MutedHint, QLabel#PaneMeta {{color:{hint}; font-size:12pt;}}
     QLabel#Weekday {{color:{hint};}}
@@ -218,5 +217,4 @@ def sheet():
     QSplitter::handle:hover {{background:{hover};border-radius:6px;}}
     QFrame#HistoryBanner {{background:{color("#fff2ce", "#4d3c27")};border-radius:9px;}}
     QProgressBar {{background:{separator};border:none;border-radius:2px;}}
-    QProgressBar::chunk {{background:#97a5b6;border-radius:2px;}}
     """

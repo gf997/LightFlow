@@ -9,7 +9,8 @@ from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 
-from database import PetFlowDB
+from cosmic_widget import CosmicBadgeWidget, level_ink
+from database import COSMIC_LEVELS, PetFlowDB
 from mac_window import MacWindow
 
 
@@ -38,6 +39,35 @@ class MacWindowTests(unittest.TestCase):
         self.win.close()
         self.win.deleteLater()
         QTest.qWait(5)
+
+    def test_daily_level_colors_track_and_details(self):
+        w = self.win
+        for tier in COSMIC_LEVELS:
+            level = tier["level"]
+            w._set_focus_minutes(tier["min_minutes"])
+            self.assertIn(tier["name"], w.lbl_focus_level.text())
+            self.assertIn(level_ink(level), w.lbl_focus_level.styleSheet())
+            self.assertIn(level_ink(level), w.focus_progress.styleSheet())
+            self.assertEqual(w.focus_track._current_level, level)
+        self.assertEqual(w.focus_progress.value(), 100)
+        w._change_selected_date(-1)
+        w.focus_period_buttons["total"].click()
+        self.assertEqual(w.focus_track._current_level, 0)
+        w._set_focus_minutes(224)
+        self.assertEqual(w.focus_track._current_level, 4)
+        QTest.mouseClick(w.focus_track, Qt.MouseButton.LeftButton)
+        popup = self.app.activePopupWidget()
+        self.assertIsNotNone(popup)
+        try:
+            self.assertEqual(len(popup.findChildren(CosmicBadgeWidget)), 8)
+            labels = [item.text() for item in popup.findChildren(QLabel)]
+            self.assertEqual(labels.count("当前"), 1)
+            self.assertEqual(labels.count("已解锁"), 3)
+            self.assertEqual(labels.count("未解锁"), 4)
+        finally:
+            popup.close()
+        w.btn_focus_undo.click()
+        self.assertEqual(w.focus_track._current_level, 0)
 
     @patch("pomodoro.AlertPlayer.play")
     @patch("pomodoro.monotonic")

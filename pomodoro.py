@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QFormLayout, QFrame, QMessageBox, QSizePolicy, QSlider, QSpinBox,
 )
 
-from timer_sounds import AlertPlayer, LENGTHS, SOUNDS
+from timer_sounds import AlertPlayer, LENGTHS, SOUNDS, repeat_count, sound_duration
 from mac_checkin import HabitCard, RollingLabel
 from mac_style import box, button, label, mark, system_font
 
@@ -66,6 +66,8 @@ class TimerPreferences(QDialog):
             self.length.addItem(f"约 {seconds} 秒" if seconds else "单次", seconds)
         self.length.setCurrentIndex(self.length.findData(owner.seconds))
         form.addRow("响铃时长", self.length)
+        self.sounds.currentIndexChanged.connect(self._update_lengths)
+        self._update_lengths()
         self.sounds.currentIndexChanged.connect(self._sync_options)
         self.length.currentIndexChanged.connect(self._sync_options)
         self.volume.valueChanged.connect(self._sync_options)
@@ -80,6 +82,12 @@ class TimerPreferences(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         col.addWidget(buttons)
+
+    def _update_lengths(self):
+        duration = sound_duration(self.sounds.currentData())
+        for i, seconds in enumerate(LENGTHS[1:], 1):
+            count = f"（{repeat_count(seconds, duration)} 次）" if duration else ""
+            self.length.setItemText(i, f"约 {seconds} 秒{count}")
 
     def _sync_options(self):
         self.player.stop()
@@ -222,7 +230,7 @@ class PomodoroCard(HabitCard):
         self.reset()
 
     def reset(self):
-        self.player.stop()
+        # Timer controls affect the new round. The bell stops the previous round's alert.
         self.timer.stop()
         self.deadline = None
         self.started = False
@@ -246,7 +254,6 @@ class PomodoroCard(HabitCard):
         self.clock.set_value(whole, f"{m:02d}:{s:02d}", animate=animate)
 
     def toggle(self):
-        self.player.stop()
         if self.deadline is None:
             self.started = True
             self.deadline = monotonic() + self.remaining

@@ -22,6 +22,18 @@ _TILE_PALETTE = {
     8: ("#FDF4FF", "#F5D0FE"),  # 多元宇宙
 }
 
+# Foreground colors for the current level, in light and dark appearances.
+_INK = (
+    ("#526580", "#cad6ec"), ("#b5490b", "#ffb476"), ("#514acb", "#b7b7ff"),
+    ("#006eae", "#70ceff"), ("#995900", "#ffd36a"), ("#7735c3", "#cda4ff"),
+    ("#3f46c6", "#a5b4ff"), ("#6a435f", "#f2afc7"), ("#ab217b", "#ff96d8"),
+)
+
+
+def level_ink(level):
+    dark = QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+    return _INK[level][int(dark)]
+
 
 def draw_cosmic_icon(
     painter: QPainter,
@@ -45,9 +57,12 @@ def draw_cosmic_icon(
     dark = QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
     if dark:
         bg_hex, edge_hex = "#39393e", "#49494d"
+        if unlocked and level:
+            bg_hex = QColor(level_ink(level)).darker(390)
+            edge_hex = QColor(level_ink(level)).darker(200)
     if is_current:
-        edge_color = QColor("#2563EB")
-        edge_width = 4.5
+        edge_color = QColor(level_ink(level))
+        edge_width = 7
     else:
         edge_color = QColor(edge_hex)
         edge_width = 2.5
@@ -88,7 +103,7 @@ def draw_cosmic_icon(
 
     elif level == 2:
         # Lv.2 月亮：复用弯月矢量风格
-        draw_moon(painter, QPointF(66, 66), 34, lit=unlocked, opacity=1.0, scale=1.0)
+        draw_moon(painter, QPointF(66, 66), 34, lit=unlocked, opacity=painter.opacity())
 
     elif level == 3:
         # Lv.3 地球：海蓝球体 + 翠绿大陆块
@@ -129,7 +144,7 @@ def draw_cosmic_icon(
     elif level == 4:
         # Lv.4 太阳：与努力点灯同款暖金太阳
         if unlocked:
-            draw_sun(painter, QPointF(64, 64), 24, opacity=1.0, scale=1.0)
+            draw_sun(painter, QPointF(64, 64), 24, opacity=painter.opacity())
         else:
             painter.setPen(QPen(muted_stroke, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             for i in range(8):
@@ -270,13 +285,21 @@ class CosmicTrackWidget(QWidget):
     """8 个宇宙等级的横排圆角扁平矢量轨迹，自带每阶悬停提示。"""
 
     level_hovered = Signal(int)
+    clicked = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, preview_locked=False):
         super().__init__(parent)
+        self.preview_locked = preview_locked
         self._minutes = 0
         self._current_level = 0
         self.setFixedHeight(32)
         self.setMouseTracking(True)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.pos()):
+            self.clicked.emit()
+        else:
+            super().mouseReleaseEvent(event)
 
     def set_minutes(self, minutes: int, current_level: int):
         self._minutes = max(0, int(minutes))
@@ -317,11 +340,12 @@ class CosmicTrackWidget(QWidget):
             cx = start_x + idx * (size + gap) + size / 2.0
             unlocked = self._minutes >= tier["min_minutes"]
             is_current = tier["level"] == self._current_level
+            painter.setOpacity(0.52 if self.preview_locked and not unlocked else 1.0)
             draw_cosmic_icon(
                 painter,
                 QPointF(cx, cy),
                 size,
                 tier["level"],
-                unlocked=unlocked,
+                unlocked=unlocked or self.preview_locked,
                 is_current=is_current,
             )

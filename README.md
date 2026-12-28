@@ -4,11 +4,11 @@
 
 LightFlow 是一款本地优先的 macOS 工作记录与习惯打卡应用。早上排好工作和生活计划，专注结束时顺手记下进展，晚上对照时间线复盘。数据保存在本机，无需注册、离线可用；如需外出记录，也可自行部署云同步与手机网页端。
 
-[下载 LightFlow 1.7.0（Apple Silicon）](https://github.com/gf997/LightFlow/releases/download/v1.7.0/LightFlow-1.7.0-macOS-arm64.dmg) · [核心功能](#核心功能) · [下载与安装](#下载与安装) · [快捷键](#快捷键) · [多端使用与自托管同步](#多端使用与自托管同步) · [版本记录](https://github.com/gf997/LightFlow/releases)
+[下载 LightFlow 1.7.1（Apple Silicon）](https://github.com/gf997/LightFlow/releases/download/v1.7.1/LightFlow-1.7.1-macOS-arm64.dmg) · [核心功能](#核心功能) · [下载与安装](#下载与安装) · [快捷键](#快捷键) · [多端使用与自托管同步](#多端使用与自托管同步) · [版本记录](https://github.com/gf997/LightFlow/releases)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./LightFlow-dark.png">
-  <img src="./LightFlow.png" alt="LightFlow 1.7.0 主界面。左栏显示日历、专注统计与长期待办，顶部是点灯、番茄钟和充能。下方左侧按工作计划显示进展时间线，右侧是生活计划与复盘。" width="100%">
+  <img src="./LightFlow.png" alt="LightFlow 主界面。左栏显示日历、专注统计与长期待办，顶部是点灯、番茄钟和充能。下方左侧按工作计划显示进展时间线，右侧是生活计划与复盘。" width="100%">
 </picture>
 
 [浅色界面](LightFlow.png) · [深色界面](LightFlow-dark.png) · 截图使用演示数据
@@ -42,9 +42,9 @@ LightFlow 是一款本地优先的 macOS 工作记录与习惯打卡应用。早
 
 ### 2. 番茄钟与专注统计
 
-- **专注与休息节奏**：点击「开始专注」，默认 **25 分钟**专注、**5 分钟**短休息，每完成 4 轮自动切换为 **15 分钟**长休息。点击铃铛可调整三段时长，试听 14 种 macOS 提示音，设置音量和响铃时长，或设为静音。
+- **专注与休息节奏**：点击「开始专注」，默认 **25 分钟**专注、**5 分钟**短休息，每完成 4 轮自动切换为 **15 分钟**长休息。点击铃铛可调整三段时长，试听 14 种 macOS 提示音，设置音量和响铃时长（选「单次」完整播放一遍，选定时长会显示预计播放次数），或设为静音。响铃期间点击亮起的铃铛即可提前停止，暂停或重置下一轮计时不会打断上一轮提示音。
 - **统计与手动补记**：完成一轮会自动计入当天时长；已完成的离线专注可从侧栏补记 25 分钟、50 分钟、1 小时，或自定义时长和撤销。支持按「当日 / 本周 / 累计」查看时间投入。
-- **每日宇宙等级**：**只取决于当天的专注时长**，每天从 `Lv.0 未启程` 重新出发（与下方习惯打卡的月亮、太阳分开计算）。
+- **每日宇宙等级**：**只取决于当天的专注时长**，每天从 `Lv.0 未启程` 重新出发（与下方习惯打卡的月亮、太阳分开计算）。侧栏以 8 枚彩色徽章展示解锁进度，彩色描边标出当前等级，未解锁徽章颜色较浅；点击等级名称或徽章可查看各级门槛与解锁状态。
 
 <details>
 <summary>查看全部宇宙等级（Lv.0 未启程 → Lv.8 多元宇宙）</summary>
@@ -83,9 +83,9 @@ LightFlow 是一款本地优先的 macOS 工作记录与习惯打卡应用。早
 
 适用于 **Apple Silicon（M 系列）和 macOS 12 及以上版本**，无需安装 Python。
 
-1. 下载 [LightFlow-1.7.0-macOS-arm64.dmg](https://github.com/gf997/LightFlow/releases/download/v1.7.0/LightFlow-1.7.0-macOS-arm64.dmg)，打开后将 `LightFlow` 拖入 `Applications`。
+1. 下载 [LightFlow-1.7.1-macOS-arm64.dmg](https://github.com/gf997/LightFlow/releases/download/v1.7.1/LightFlow-1.7.1-macOS-arm64.dmg)，打开后将 `LightFlow` 拖入 `Applications`。
 2. **从旧版升级**：请先完全退出旧版并备份本机数据库。旧版「工作进展」会保留在对应日期的「其他进展」中。
-3. **签名与校验说明**：本版使用本地临时签名，未经 Apple Developer ID 签名或公证。安装前请核对[发布页](https://github.com/gf997/LightFlow/releases/tag/v1.7.0)的 SHA-256，并参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)；请勿关闭系统安全保护。
+3. **签名与校验说明**：本版使用本地临时签名，未经 Apple Developer ID 签名或公证。安装前请核对[发布页](https://github.com/gf997/LightFlow/releases/tag/v1.7.1)的 SHA-256，并参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)；请勿关闭系统安全保护。
 
 ## 快捷键
 
