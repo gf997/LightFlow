@@ -27,6 +27,10 @@ backups/
 cloud_worker/node_modules/
 cloud_worker/.wrangler/
 
+# Windows Tauri build outputs
+windows-tauri/src-tauri/target/
+windows-tauri/src-tauri/gen/
+
 .env*
 .dev.vars*
 *.sqlite*

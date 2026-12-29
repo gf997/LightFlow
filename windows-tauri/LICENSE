@@ -1,0 +1,42 @@
+LightFlow Source-Available License, Version 1.0
+
+Copyright (c) 2026 gf997
+
+1. Scope
+This license covers the original source code, documentation and artwork in
+this repository to the extent the copyright holder can license them (the
+"Work"). It does not cover third-party dependencies, third-party marks or
+materials separately licensed by their owners.
+
+2. Permission
+Subject to the conditions below, the copyright holder grants you a worldwide,
+royalty-free, nonexclusive license to use, reproduce, study, modify and
+distribute the Work, in whole or in part, for personal or commercial purposes.
+You must preserve this copyright notice and license, identify modifications,
+and pass on these conditions for the Work and its modified versions.
+
+3. Anthropic and Claude exclusions
+No license is granted to Anthropic, PBC, its controlled affiliates, or anyone
+acting on their behalf. You may not exercise the permissions above on behalf
+of, at the direction of, or for the benefit of any of those parties.
+
+You may not provide the Work or a modified version, in whole or in part, to
+Claude or any Claude-based model, service, agent or tool, including Claude Code,
+whether directly or via an API, proxy, integration or third party. You may not
+use such systems to access, process, index, analyze, review, debug, rewrite or
+otherwise work with the Work. This includes prompts, file uploads, automated
+repository access and retrieval-augmented generation. You may not use the
+Work to train, fine-tune, test, evaluate or improve Claude models or services.
+
+4. Limits and termination
+These conditions apply to permissions granted under this license. They do
+not restrict rights that cannot be limited by law, independent third-party
+licenses, or rights separately granted under GitHub's Terms of Service for
+use of GitHub's platform. Your permissions under this license terminate
+automatically if you breach its conditions. Other rights are reserved.
+
+5. Disclaimer
+To the fullest extent permitted by law the Work is provided "as is", without
+warranty of any kind, including merchantability, fitness for a particular
+purpose or noninfringement. The copyright holder is not liable for any claim,
+damage or other liability arising from the Work or its use.
