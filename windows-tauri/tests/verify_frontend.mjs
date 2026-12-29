@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = fs.readFileSync(path.join(root, "frontend/index.html"), "utf8");
 const css = fs.readFileSync(path.join(root, "frontend/styles.css"), "utf8");
 const js = fs.readFileSync(path.join(root, "frontend/app.js"), "utf8");
