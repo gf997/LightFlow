@@ -106,8 +106,9 @@ LightFlow 是一款本地优先的 macOS 工作记录与习惯打卡应用。早
 | 端 | 能做什么 | 技术与发布方式 |
 | --- | --- | --- |
 | macOS 桌面端 | 计划与进展、番茄钟、打卡、充能、复盘和导出 | Python + PySide6，SQLite 本地存储。[下载 DMG](https://github.com/gf997/LightFlow/releases/latest) |
-| 手机网页端 | 点灯、充能、追加进展、记录专注时间、管理长期待办 | 浏览器访问自托管网页，无需安装手机应用 |
-| 同步服务 | 合并两端记录，保存云端副本 | TypeScript + Cloudflare Workers + D1。[下载源码与建表脚本](cloud_worker-source.zip) |
+| Windows 桌面端 | 本地 SQLite 离线存储、30 灯星环与飞光充能、番茄钟心流、计划时间线、复盘、托盘与云同步 | Tauri 2 + WebView2 + Rust SQLite。[查看源码与构建说明](windows-tauri/README.md) |
+| 网页端（桌面 & 手机 PWA） | 深色星海/浅色晨光双主题、点灯、飞光充能、番茄钟心流、计划时间线、复盘与热力月历 | 浏览器访问自托管网页，支持桌面宽屏与手机端随手记 |
+| 同步服务 | 合并多端记录，保存云端副本 | TypeScript + Cloudflare Workers + D1。[下载源码与建表脚本](cloud_worker-source.zip) |
 
 - **本地优先**：Mac 先保存到本机；开启自动同步后，修改记录会触发同步，应用每 30 秒检查一次更新。
 - **同步边界**：手机网页需要联网使用；历史习惯归档只保存在 Mac 本机。
