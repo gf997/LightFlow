@@ -125,6 +125,20 @@ fn api_request(
         return Ok(json!({ "ok": true, "item": item, "state": snapshot }));
     }
 
+    if m == "PATCH" && pathname.starts_with("/api/quick/micro/") {
+        let cid = percent_decode(&pathname["/api/quick/micro/".len()..]);
+        let target_date = query
+            .get("date")
+            .filter(|s| is_valid_date_key(s))
+            .cloned()
+            .unwrap_or_else(local_today_key);
+        let q_month = query.get("month").map(|s| s.as_str());
+        let note = body_val.get("note").and_then(|v| v.as_str());
+        let time_str = body_val.get("time_str").and_then(|v| v.as_str());
+        db.edit_micro(cid.trim(), note, time_str)?;
+        return db.build_state_snapshot(&target_date, q_month);
+    }
+
     if m == "DELETE" && pathname.starts_with("/api/quick/micro/") {
         let cid = percent_decode(&pathname["/api/quick/micro/".len()..]);
         let target_date = query
@@ -148,6 +162,20 @@ fn api_request(
         let time_str = body_val.get("time").and_then(|v| v.as_str()).unwrap_or("");
         let text = body_val.get("text").and_then(|v| v.as_str()).unwrap_or("");
         db.add_progress(&target_date, time_str, text)?;
+        return db.build_state_snapshot(&target_date, q_month);
+    }
+
+    if m == "PATCH" && pathname.starts_with("/api/quick/progress/") {
+        let entry_id = percent_decode(&pathname["/api/quick/progress/".len()..]);
+        let target_date = query
+            .get("date")
+            .filter(|s| is_valid_date_key(s))
+            .cloned()
+            .unwrap_or_else(local_today_key);
+        let q_month = query.get("month").map(|s| s.as_str());
+        let text = body_val.get("text").and_then(|v| v.as_str());
+        let time = body_val.get("time").and_then(|v| v.as_str());
+        db.edit_progress(&target_date, entry_id.trim(), text, time)?;
         return db.build_state_snapshot(&target_date, q_month);
     }
 
@@ -218,11 +246,11 @@ fn api_request(
             .cloned()
             .unwrap_or_else(local_today_key);
         let q_month = query.get("month").map(|s| s.as_str());
+        let text = body_val.get("text").and_then(|v| v.as_str());
         let done = body_val
             .get("done")
-            .and_then(|v| v.as_bool().or_else(|| v.as_i64().map(|n| n != 0)))
-            .unwrap_or(false);
-        db.set_backlog_done(cid.trim(), done)?;
+            .and_then(|v| v.as_bool().or_else(|| v.as_i64().map(|n| n != 0)));
+        db.update_backlog(cid.trim(), text, done)?;
         return db.build_state_snapshot(&target_date, q_month);
     }
 

@@ -1,6 +1,6 @@
 [package]
 name = "lightflow-windows"
-version = "1.7.1"
+version = "1.8.1"
 description = "LightFlow Windows Desktop (Tauri 2 + WebView2 + Local SQLite + Cloudflare Sync)"
 authors = ["gf997"]
 edition = "2021"

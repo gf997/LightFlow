@@ -713,6 +713,38 @@ impl LightFlowDb {
         Ok(())
     }
 
+    pub fn edit_micro(
+        &self,
+        client_id: &str,
+        note: Option<&str>,
+        time_str: Option<&str>,
+    ) -> Result<(), String> {
+        let cur: Option<(String, String)> = self
+            .conn
+            .query_row(
+                "SELECT note, time_str FROM micro_checkins WHERE client_id = ? AND deleted = 0",
+                params![client_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let (cur_note, cur_time) = cur.ok_or_else(|| "未找到对应充能记录".to_string())?;
+        let next_note: String = note
+            .map(|s| s.trim().chars().take(200).collect())
+            .unwrap_or(cur_note);
+        let next_time: String = time_str
+            .map(|s| s.trim().chars().take(16).collect::<String>())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(cur_time);
+        self.conn
+            .execute(
+                "UPDATE micro_checkins SET note = ?, time_str = ?, updated_at = ? WHERE client_id = ?",
+                params![next_note, next_time, utc_now_iso(), client_id],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     fn get_day_micros(&self, date_key: &str) -> Result<Vec<MicroCheckin>, String> {
         let mut stmt = self
             .conn
@@ -920,6 +952,39 @@ impl LightFlowDb {
         self.save_record(&rec)
     }
 
+    pub fn edit_progress(
+        &self,
+        date_key: &str,
+        entry_id: &str,
+        text: Option<&str>,
+        time: Option<&str>,
+    ) -> Result<(), String> {
+        let now_iso = utc_now_iso();
+        let mut rec = self.get_record(date_key)?;
+        let entry = rec
+            .progress_entries
+            .iter_mut()
+            .find(|e| e.id == entry_id)
+            .ok_or_else(|| "未找到对应进展记录".to_string())?;
+        if let Some(raw_text) = text {
+            let cleaned: String = raw_text.trim().chars().take(1000).collect();
+            if cleaned.is_empty() {
+                return Err("进展内容不能为空".to_string());
+            }
+            entry.text = cleaned;
+        }
+        if let Some(raw_time) = time {
+            let cleaned_time: String = raw_time.trim().chars().take(16).collect();
+            if !cleaned_time.is_empty() {
+                entry.time = cleaned_time;
+            }
+        }
+        rec.progress = progress_entries_to_text(&rec.progress_entries);
+        rec.progress_updated_at = now_iso.clone();
+        rec.updated_at = now_iso;
+        self.save_record(&rec)
+    }
+
     pub fn plans_action(&self, body: &Value) -> Result<String, String> {
         let target_date = body
             .get("date_key")
@@ -1091,6 +1156,35 @@ impl LightFlowDb {
                     }));
                 }
             }
+            "edit_log" => {
+                let pid = body.get("plan_id").and_then(|v| v.as_str()).unwrap_or("");
+                let lid = body.get("log_id").and_then(|v| v.as_str()).unwrap_or("");
+                let item = list
+                    .iter_mut()
+                    .find(|p| p.get("id").and_then(|v| v.as_str()) == Some(pid))
+                    .ok_or_else(|| "未找到对应计划".to_string())?;
+                let log = item
+                    .get_mut("logs")
+                    .and_then(|v| v.as_array_mut())
+                    .and_then(|arr| {
+                        arr.iter_mut()
+                            .find(|l| l.get("id").and_then(|v| v.as_str()) == Some(lid))
+                    })
+                    .ok_or_else(|| "未找到对应进展".to_string())?;
+                if let Some(raw_text) = body.get("text").and_then(|v| v.as_str()) {
+                    let cleaned: String = raw_text.trim().chars().take(1000).collect();
+                    if cleaned.is_empty() {
+                        return Err("进展内容不能为空".to_string());
+                    }
+                    log["content"] = Value::String(cleaned);
+                }
+                if let Some(raw_time) = body.get("time").and_then(|v| v.as_str()) {
+                    let cleaned_time: String = raw_time.trim().chars().take(16).collect();
+                    if !cleaned_time.is_empty() {
+                        log["time"] = Value::String(cleaned_time);
+                    }
+                }
+            }
             "delete_log" => {
                 let pid = body.get("plan_id").and_then(|v| v.as_str()).unwrap_or("");
                 let lid = body.get("log_id").and_then(|v| v.as_str()).unwrap_or("");
@@ -1168,17 +1262,48 @@ impl LightFlowDb {
         Ok(())
     }
 
-    pub fn set_backlog_done(&self, client_id: &str, done: bool) -> Result<(), String> {
-        let done_int = if done { 1 } else { 0 };
-        let completed_at = if done {
-            local_created_at()
+    pub fn update_backlog(
+        &self,
+        client_id: &str,
+        text: Option<&str>,
+        done: Option<bool>,
+    ) -> Result<(), String> {
+        let cur: Option<(String, i64, String)> = self
+            .conn
+            .query_row(
+                "SELECT text, done, completed_at FROM backlog_items WHERE client_id = ? AND deleted = 0",
+                params![client_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let (cur_text, cur_done, cur_completed) =
+            cur.ok_or_else(|| "未找到对应待办".to_string())?;
+        let next_text = if let Some(raw) = text {
+            let cleaned: String = raw.trim().chars().take(300).collect();
+            if cleaned.is_empty() {
+                return Err("待办内容不能为空".to_string());
+            }
+            cleaned
         } else {
-            String::new()
+            cur_text
+        };
+        let (next_done, next_completed) = match done {
+            Some(true) => (
+                1i64,
+                if cur_done == 1 && !cur_completed.is_empty() {
+                    cur_completed
+                } else {
+                    local_created_at()
+                },
+            ),
+            Some(false) => (0i64, String::new()),
+            None => (cur_done, cur_completed),
         };
         self.conn
             .execute(
-                "UPDATE backlog_items SET done = ?, completed_at = ?, updated_at = ? WHERE client_id = ?",
-                params![done_int, completed_at, utc_now_iso(), client_id],
+                "UPDATE backlog_items SET text = ?, done = ?, completed_at = ?, updated_at = ? WHERE client_id = ?",
+                params![next_text, next_done, next_completed, utc_now_iso(), client_id],
             )
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -2016,5 +2141,130 @@ mod tests {
         let txt = db.export_all_records_txt().unwrap();
         assert!(txt.contains("睡前阅读 20 分钟"));
         assert!(txt.contains("2026-12-29"));
+    }
+
+    #[test]
+    fn edit_plan_log_progress_backlog_and_micro() {
+        let db = LightFlowDb::open_in_memory().unwrap();
+
+        // 1. Work plan rename & nested log edit (content + time)
+        db.plans_action(&json!({
+            "date_key": "2026-12-30",
+            "kind": "work",
+            "action": "add_plan",
+            "text": "原工作计划"
+        }))
+        .unwrap();
+        let rec = db.get_record("2026-12-30").unwrap();
+        let pid = rec.work_plans[0]["id"].as_str().unwrap().to_string();
+        db.plans_action(&json!({
+            "date_key": "2026-12-30",
+            "kind": "work",
+            "action": "rename_plan",
+            "plan_id": pid,
+            "text": "修改后的工作计划"
+        }))
+        .unwrap();
+        db.plans_action(&json!({
+            "date_key": "2026-12-30",
+            "kind": "work",
+            "action": "add_log",
+            "plan_id": pid,
+            "time": "09:10",
+            "text": "原进展"
+        }))
+        .unwrap();
+        let rec2 = db.get_record("2026-12-30").unwrap();
+        let lid = rec2.work_plans[0]["logs"][0]["id"].as_str().unwrap().to_string();
+        db.plans_action(&json!({
+            "date_key": "2026-12-30",
+            "kind": "work",
+            "action": "edit_log",
+            "plan_id": pid,
+            "log_id": lid,
+            "time": "09:35",
+            "text": "修改后的嵌套进展"
+        }))
+        .unwrap();
+        let rec3 = db.get_record("2026-12-30").unwrap();
+        assert_eq!(rec3.work_plans[0]["text"], json!("修改后的工作计划"));
+        assert_eq!(rec3.work_plans[0]["logs"][0]["time"], json!("09:35"));
+        assert_eq!(rec3.work_plans[0]["logs"][0]["content"], json!("修改后的嵌套进展"));
+
+        // 1b. Life plan rename & nested log edit
+        db.plans_action(&json!({
+            "date_key": "2026-12-30",
+            "kind": "life",
+            "action": "add_plan",
+            "text": "原生活计划"
+        }))
+        .unwrap();
+        let lpid = db.get_record("2026-12-30").unwrap().life_plans[0]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        db.plans_action(&json!({
+            "date_key": "2026-12-30",
+            "kind": "life",
+            "action": "rename_plan",
+            "plan_id": lpid,
+            "text": "修改后的生活计划"
+        }))
+        .unwrap();
+        db.plans_action(&json!({
+            "date_key": "2026-12-30",
+            "kind": "life",
+            "action": "add_log",
+            "plan_id": lpid,
+            "time": "19:00",
+            "text": "夜跑 3 公里"
+        }))
+        .unwrap();
+        let llid = db.get_record("2026-12-30").unwrap().life_plans[0]["logs"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        db.plans_action(&json!({
+            "date_key": "2026-12-30",
+            "kind": "life",
+            "action": "edit_log",
+            "plan_id": lpid,
+            "log_id": llid,
+            "time": "19:30",
+            "text": "夜跑 5 公里"
+        }))
+        .unwrap();
+        let rec_life = db.get_record("2026-12-30").unwrap();
+        assert_eq!(rec_life.life_plans[0]["text"], json!("修改后的生活计划"));
+        assert_eq!(rec_life.life_plans[0]["logs"][0]["time"], json!("19:30"));
+        assert_eq!(rec_life.life_plans[0]["logs"][0]["content"], json!("夜跑 5 公里"));
+
+        // 2. Other progress edit (text + time)
+        db.add_progress("2026-12-30", "11:00", "原其他进展").unwrap();
+        let rec4 = db.get_record("2026-12-30").unwrap();
+        let eid = rec4.progress_entries[0].id.clone();
+        db.edit_progress("2026-12-30", &eid, Some("新其他进展"), Some("11:45"))
+            .unwrap();
+        let rec5 = db.get_record("2026-12-30").unwrap();
+        assert_eq!(rec5.progress_entries[0].text, "新其他进展");
+        assert_eq!(rec5.progress_entries[0].time, "11:45");
+        assert_eq!(rec5.progress, "新其他进展");
+
+        // 3. Backlog text edit preserves done state
+        db.add_backlog("原待办").unwrap();
+        let bl = db.get_backlog_items(false).unwrap();
+        let bl_id = bl[0].client_id.clone();
+        db.update_backlog(&bl_id, None, Some(true)).unwrap();
+        db.update_backlog(&bl_id, Some("修改后的待办"), None).unwrap();
+        let bl2 = db.get_backlog_items(false).unwrap();
+        assert_eq!(bl2[0].text, "修改后的待办");
+        assert_eq!(bl2[0].done, 1);
+
+        // 4. Micro note edit
+        let m = db.add_micro("2026-12-30", "14:00", "原备注", None).unwrap();
+        db.edit_micro(&m.client_id, Some("新充能备注"), Some("14:15")).unwrap();
+        let micros = db.get_day_micros("2026-12-30").unwrap();
+        assert_eq!(micros[0].note, "新充能备注");
+        assert_eq!(micros[0].time_str, "14:15");
     }
 }
