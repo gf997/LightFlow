@@ -2,6 +2,13 @@
 
 **本地优先、零注册离线可用、复用 LightFlow Web 2.0「流光 · 星轨」视觉与光影特效的轻量 Windows 桌面端。**
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/1.8.0/Windows-dark.png">
+  <img src="../docs/1.8.0/Windows-light.png" alt="LightFlow Windows 1.8.0 主界面（深色星海与浅色晨光自适应）" width="100%">
+</picture>
+
+[浅色晨光](../docs/1.8.0/Windows-light.png) · [深色星海](../docs/1.8.0/Windows-dark.png) · 截图使用演示数据
+
 ## 特性亮点
 
 - **精致视觉与光影动效**：深色星海（默认）与浅色晨光双主题、随当日宇宙专注等级平滑演变的背景氛围光场、卡片微距高光跟随、30 灯星环 SVG、5 格流光充能槽及**满 5 格跨卡片金色飞光传导**、8 阶矢量宇宙等级徽章、全屏心流模式（内置 Web Audio API 温润提示音），同时提供「极简省电」一键切换。

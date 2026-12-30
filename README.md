@@ -7,11 +7,21 @@ LightFlow 是一款本地优先的工作记录、番茄钟与习惯打卡应用�
 [下载 Windows 1.8.0（x64）](https://github.com/gf997/LightFlow/releases/tag/v1.8.0) · [下载 macOS 1.7.1（Apple Silicon）](https://github.com/gf997/LightFlow/releases/tag/v1.7.1) · [核心功能](#核心功能) · [下载与安装](#下载与安装) · [快捷键](#快捷键) · [多端使用与自托管同步](#多端使用与自托管同步) · [版本记录](https://github.com/gf997/LightFlow/releases)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./LightFlow-dark.png">
-  <img src="./LightFlow.png" alt="LightFlow 主界面。左栏显示日历、专注统计与长期待办，顶部是点灯、番茄钟和充能。下方左侧按工作计划显示进展时间线，右侧是生活计划与复盘。" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/1.8.0/Windows-dark.png">
+  <img src="./docs/1.8.0/Windows-light.png" alt="LightFlow Windows 1.8.0（Tauri 2）主界面。左栏显示热力月历、专注统计与 8 枚宇宙徽章、长期待办，顶部是 30 灯星环、番茄钟和流光充能槽，下方为工作计划时间线、生活计划与复盘。" width="100%">
 </picture>
 
-[浅色界面](LightFlow.png) · [深色界面](LightFlow-dark.png) · 截图使用演示数据
+**Windows 1.8.0 / Web 2.0**：[浅色晨光](docs/1.8.0/Windows-light.png) · [深色星海](docs/1.8.0/Windows-dark.png)　|　**macOS 1.7.1**：[浅色界面](LightFlow.png) · [深色界面](LightFlow-dark.png) · 截图均使用演示数据
+
+<details>
+<summary>展开查看 macOS 原生界面截图</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./LightFlow-dark.png">
+  <img src="./LightFlow.png" alt="LightFlow macOS 主界面。左栏显示日历、专注统计与长期待办，顶部是点灯、番茄钟和充能。下方左侧按工作计划显示进展时间线，右侧是生活计划与复盘。" width="100%">
+</picture>
+
+</details>
 
 ## 功能一览
 
