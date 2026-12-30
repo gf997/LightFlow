@@ -4,14 +4,14 @@
 
 LightFlow 是一款本地优先的工作记录、番茄钟与习惯打卡应用，支持 **macOS**、**Windows（Tauri 2）** 以及可自托管的 **Web 2.0 网页端（桌面 & 手机 PWA）**。早上排好工作和生活计划，专注结束时顺手记下进展，晚上对照时间线复盘。桌面端数据默认保存在本机 SQLite，无需注册、离线可用；如需多端同步或外出记录，可在自己的 Cloudflare 账户部署同步服务。
 
-[下载 Windows 1.8.0（x64）](https://github.com/gf997/LightFlow/releases/tag/v1.8.0) · [下载 macOS 1.7.1（Apple Silicon）](https://github.com/gf997/LightFlow/releases/tag/v1.7.1) · [核心功能](#核心功能) · [下载与安装](#下载与安装) · [快捷键](#快捷键) · [多端使用与自托管同步](#多端使用与自托管同步) · [版本记录](https://github.com/gf997/LightFlow/releases)
+[下载 Windows 1.8.1（x64）](https://github.com/gf997/LightFlow/releases/tag/v1.8.1) · [下载 macOS 1.7.1（Apple Silicon）](https://github.com/gf997/LightFlow/releases/tag/v1.7.1) · [核心功能](#核心功能) · [下载与安装](#下载与安装) · [快捷键](#快捷键) · [多端使用与自托管同步](#多端使用与自托管同步) · [版本记录](https://github.com/gf997/LightFlow/releases)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/1.8.0/Windows-dark.png">
   <img src="./docs/1.8.0/Windows-light.png" alt="LightFlow Windows 1.8.0（Tauri 2）主界面。左栏显示热力月历、专注统计与 8 枚宇宙徽章、长期待办，顶部是 30 灯星环、番茄钟和流光充能槽，下方为工作计划时间线、生活计划与复盘。" width="100%">
 </picture>
 
-**Windows 1.8.0 / Web 2.0**：[浅色晨光](docs/1.8.0/Windows-light.png) · [深色星海](docs/1.8.0/Windows-dark.png)　|　**macOS 1.7.1**：[浅色界面](LightFlow.png) · [深色界面](LightFlow-dark.png) · 截图均使用演示数据
+**Windows 1.8.1 / Web 2.0**：[浅色晨光](docs/1.8.0/Windows-light.png) · [深色星海](docs/1.8.0/Windows-dark.png)　|　**macOS 1.7.1**：[浅色界面](LightFlow.png) · [深色界面](LightFlow-dark.png) · 截图均使用演示数据
 
 <details>
 <summary>展开查看 macOS 原生界面截图</summary>
@@ -46,7 +46,7 @@ LightFlow 是一款本地优先的工作记录、番茄钟与习惯打卡应用�
 > `11:20`　核对原始数据，按同一口径重做图表<br>
 > `14:40`　发出初稿，等同事反馈
 
-- **两种快记方式**：在计划行点击 `＋`（macOS 也可在标题末尾按 `Tab`）即可就地写进展，回车自动标记时间；也可以锁定当前任务（浅橘色标记），随时按 `⌘3`（macOS）或 `Ctrl+3`（Windows）聚焦底部快记框直接提交（未锁定时默认选中最近记过进展的计划）。输入 `#` 或点击左侧计划名可临时切换，临时会议等计划外事项直接记入「其他进展」。
+- **两种快记与就地修改**：在计划行点击 `＋`（macOS 也可在标题末尾按 `Tab`）即可就地写进展，回车自动标记时间；也可以锁定当前任务（浅橘色标记），随时按 `⌘3`（macOS）或 `Ctrl+3`（Windows）聚焦底部快记框直接提交（未锁定时默认选中最近记过进展的计划）。输入 `#` 或点击左侧计划名可临时切换，临时会议等计划外事项直接记入「其他进展」。工作/生活计划、嵌套进展与时间、其他进展、长期待办及充能备注均支持写入后直接点击（或点 `✎`）就地修改。
 - **折叠与删除兜底**：单条计划超过 3 条进展时可点击计数收起。删除计划时，已有进展会自动移至当天的「其他进展」，不会丢失。
 - **日历回看与导出**：通过侧栏月历回看任意一天；导出全部 TXT 时，每条进展都会带着时间戳缩进到所属计划下方，方便整理与 AI 复盘。
 
@@ -95,12 +95,12 @@ LightFlow 是一款本地优先的工作记录、番茄钟与习惯打卡应用�
 
 基于 **Tauri 2 + 系统内置 Edge WebView2 + Rust 本地 SQLite** 构建，离线可用，支持深色星海 / 浅色晨光双主题、系统托盘右键快速充能与可选 Cloudflare 云同步（详见 [Windows 版说明](windows-tauri/README.md)）：
 
-1. 按需下载 [LightFlow 1.8.0](https://github.com/gf997/LightFlow/releases/tag/v1.8.0) 中的任意一种安装包：
-   - **安装版（推荐，NSIS，约 2.4 MB）**：[LightFlow-1.8.0-Windows-x64-setup.exe](https://github.com/gf997/LightFlow/releases/download/v1.8.0/LightFlow-1.8.0-Windows-x64-setup.exe)
-   - **MSI 安装版（约 3.1 MB）**：[LightFlow-1.8.0-Windows-x64.msi](https://github.com/gf997/LightFlow/releases/download/v1.8.0/LightFlow-1.8.0-Windows-x64.msi)
-   - **免安装单文件便携版（约 5.8 MB）**：[LightFlow-1.8.0-Windows-x64-portable.exe](https://github.com/gf997/LightFlow/releases/download/v1.8.0/LightFlow-1.8.0-Windows-x64-portable.exe)
+1. 按需下载 [LightFlow 1.8.1](https://github.com/gf997/LightFlow/releases/tag/v1.8.1) 中的任意一种安装包：
+   - **安装版（推荐，NSIS，约 2.4 MB）**：[LightFlow-1.8.1-Windows-x64-setup.exe](https://github.com/gf997/LightFlow/releases/download/v1.8.1/LightFlow-1.8.1-Windows-x64-setup.exe)
+   - **MSI 安装版（约 3.1 MB）**：[LightFlow-1.8.1-Windows-x64.msi](https://github.com/gf997/LightFlow/releases/download/v1.8.1/LightFlow-1.8.1-Windows-x64.msi)
+   - **免安装单文件便携版（约 5.8 MB）**：[LightFlow-1.8.1-Windows-x64-portable.exe](https://github.com/gf997/LightFlow/releases/download/v1.8.1/LightFlow-1.8.1-Windows-x64-portable.exe)
 2. **本地数据位置**：默认保存在 `%APPDATA%\PetFlow\petflow.db`，重装或升级不会覆盖个人记录。
-3. **签名与校验说明**：安装包未经商业代码签名证书签名，首次运行若弹出 Windows SmartScreen 提示，请先核对发布页的 [SHA256SUMS.txt](https://github.com/gf997/LightFlow/releases/download/v1.8.0/SHA256SUMS.txt)，确认一致后再选择「更多信息 → 仍要运行」。
+3. **签名与校验说明**：安装包未经商业代码签名证书签名，首次运行若弹出 Windows SmartScreen 提示，请先核对发布页的 [SHA256SUMS.txt](https://github.com/gf997/LightFlow/releases/download/v1.8.1/SHA256SUMS.txt)，确认一致后再选择「更多信息 → 仍要运行」。
 
 ### macOS（Apple Silicon）
 
@@ -129,7 +129,7 @@ LightFlow 是一款本地优先的工作记录、番茄钟与习惯打卡应用�
 | 端 | 能做什么 | 技术与发布方式 |
 | --- | --- | --- |
 | macOS 桌面端 | 计划与进展、番茄钟、14 种提示音、打卡、充能、习惯归档、复盘和导出 | Python + PySide6，SQLite 本地存储。[下载 DMG（v1.7.1）](https://github.com/gf997/LightFlow/releases/tag/v1.7.1) |
-| Windows 桌面端 | 本地 SQLite 离线存储、30 灯星环与飞光充能、番茄钟心流、计划时间线、复盘、系统托盘与云同步 | Tauri 2 + WebView2 + Rust SQLite。[下载安装包（v1.8.0）](https://github.com/gf997/LightFlow/releases/tag/v1.8.0) |
+| Windows 桌面端 | 本地 SQLite 离线存储、30 灯星环与飞光充能、番茄钟心流、计划时间线与原地编辑、复盘、系统托盘与云同步 | Tauri 2 + WebView2 + Rust SQLite。[下载安装包（v1.8.1）](https://github.com/gf997/LightFlow/releases/tag/v1.8.1) |
 | 网页端（Web 2.0） | 深色星海 / 浅色晨光双主题、宽屏 Bento 与手机 4 Tab 自适应、点灯、飞光充能、番茄钟心流、计划时间线、复盘与热力月历 | 浏览器访问自托管网页，支持添加到手机/桌面 PWA |
 | 同步服务 | 合并多端记录，保存云端副本（字段级 LWW，无 D1 迁移成本） | TypeScript + Cloudflare Workers + D1。[下载源码与建表脚本](cloud_worker-source.zip) |
 

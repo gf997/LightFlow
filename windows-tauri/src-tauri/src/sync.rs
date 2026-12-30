@@ -16,7 +16,7 @@ pub fn normalize_base_url(url: &str) -> String {
 fn build_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
-        .user_agent("LightFlow-Windows/1.7.1")
+        .user_agent("LightFlow-Windows/1.8.1")
         .build()
         .map_err(|e| format!("初始化网络客户端失败：{}", e))
 }

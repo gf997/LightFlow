@@ -200,6 +200,96 @@
     el.classList.add("digit-pop");
   }
 
+  function isCommitEnter(ev) {
+    return ev.key === "Enter" && !ev.isComposing && ev.keyCode !== 229;
+  }
+
+  function hasTextSelectionInside(el) {
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (!sel || sel.isCollapsed || !String(sel).trim()) return false;
+    return Boolean(sel.anchorNode && el.contains(sel.anchorNode));
+  }
+
+  function normalizeHmTime(raw) {
+    const cleaned = String(raw || "").trim().replace("：", ":");
+    const m = cleaned.match(/^(\d{1,2}):(\d{1,2})$/);
+    if (!m) return null;
+    const hh = Number(m[1]), mm = Number(m[2]);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+  }
+
+  function startInlineEdit(el, opts) {
+    if (!el || el.dataset.editing === "1") return;
+    const initial = String(opts.initialValue == null ? "" : opts.initialValue);
+    const allowEmpty = Boolean(opts.allowEmpty);
+    const isTime = Boolean(opts.isTime);
+    const origText = el.textContent;
+    el.dataset.editing = "1";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "inline-edit-input" + (isTime ? " time-edit" : "");
+    input.value = initial;
+    if (opts.placeholder) input.placeholder = opts.placeholder;
+    if (opts.maxLength) input.maxLength = opts.maxLength;
+
+    el.textContent = "";
+    el.appendChild(input);
+    input.focus();
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch (_) {}
+
+    let finished = false;
+    async function finish(commit) {
+      if (finished) return;
+      finished = true;
+      delete el.dataset.editing;
+      if (!commit) {
+        el.textContent = origText;
+        return;
+      }
+      let nextVal = input.value.trim();
+      if (isTime) {
+        const norm = normalizeHmTime(nextVal);
+        if (!norm) {
+          el.textContent = origText;
+          showToast("请输入正确时间格式，例如 09:30");
+          return;
+        }
+        nextVal = norm;
+      } else if (!allowEmpty && !nextVal) {
+        el.textContent = origText;
+        showToast("内容不能为空");
+        return;
+      }
+      if (nextVal === initial.trim()) {
+        el.textContent = origText;
+        return;
+      }
+      el.textContent = nextVal || origText;
+      try {
+        await opts.onSave(nextVal);
+      } catch (err) {
+        el.textContent = origText;
+        showToast("修改失败：" + (err && err.message ? err.message : String(err)));
+      }
+    }
+
+    input.addEventListener("click", (ev) => ev.stopPropagation());
+    input.addEventListener("keydown", (ev) => {
+      if (isCommitEnter(ev)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(true);
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
+    });
+    input.addEventListener("blur", () => finish(true));
+  }
+
   // ========= 本地 SQLite API 路由 + 触发自动云同步 =========
   async function api(path, options) {
     const opts = options || {};
@@ -499,7 +589,7 @@
     $("btnToggleMicroList").textContent = items.length ? ("查看记录 (" + items.length + ") " + (showMicroList ? "▴" : "▾")) : "跨天满 5 次自动飞光 +1 灯";
     listEl.classList.toggle("hidden", !showMicroList || !items.length);
     listEl.innerHTML = items.length ? items.slice().reverse().map((m) =>
-      '<li class="micro-item"><span class="micro-time">' + escapeHtml(m.time_str || "--:--") + '</span><span class="micro-text">' + escapeHtml(m.note || "完成 1 次充能 ⚡") + '</span><button class="row-del-btn" data-del-micro="' + escapeHtml(m.client_id) + '" title="撤销">×</button></li>'
+      '<li class="micro-item"><span class="micro-time editable-time" data-edit-micro-time="' + escapeHtml(m.client_id) + '" title="点击修改时间">' + escapeHtml(m.time_str || "--:--") + '</span><span class="micro-text editable-text" data-edit-micro="' + escapeHtml(m.client_id) + '" data-raw="' + escapeHtml(m.note || "") + '" title="点击修改备注">' + escapeHtml(m.note || "完成 1 次充能 ⚡") + '</span><button class="row-del-btn" data-del-micro="' + escapeHtml(m.client_id) + '" title="撤销">×</button></li>'
     ).join("") : "";
   }
 
@@ -601,10 +691,10 @@
       const isCollapsed = logs.length > 3 && collapsedPlans[p.id] === true;
       const showInline = inlineLogTarget && inlineLogTarget.kind === kind && inlineLogTarget.id === p.id;
       const logsHtml = (logs.length && !isCollapsed) ? '<div class="timeline">' + logs.map((l) =>
-        '<div class="log-row"><span class="log-time">' + escapeHtml(l.time || "--:--") + '</span><span class="log-content">' + escapeHtml(l.content) + '</span><button class="row-del-btn" data-del-plan-log="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + ":" + escapeHtml(l.id) + '" title="删除这条进展">×</button></div>'
+        '<div class="log-row"><span class="log-time editable-time" data-edit-plan-log-time="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + ":" + escapeHtml(l.id) + '" title="点击修改时间">' + escapeHtml(l.time || "--:--") + '</span><span class="log-content editable-text" data-edit-plan-log="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + ":" + escapeHtml(l.id) + '" title="点击修改进展文字">' + escapeHtml(l.content) + '</span><button class="row-del-btn" data-del-plan-log="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + ":" + escapeHtml(l.id) + '" title="删除这条进展">×</button></div>'
       ).join("") + "</div>" : "";
       const inlineHtml = showInline ? '<div class="inline-log-form"><input class="input" data-inline-input="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" type="text" placeholder="记录进展，回车保存..." maxlength="500" /><button class="btn-amber" style="height:32px;padding:0 10px;font-size:12px;" data-inline-submit="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '">保存</button></div>' : "";
-      return '<div class="plan-group"><div class="plan-header' + (p.done ? " done" : "") + (isPinned ? " active" : "") + '"><div class="plan-left"><button class="chk-btn' + (p.done ? " done" : "") + '" data-toggle-plan="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" title="标记完成">' + (p.done ? "✓" : "") + '</button><span class="plan-title" data-pin-plan="' + escapeHtml(p.id) + '" title="点击设为当前专注目标">' + escapeHtml(p.text || "未命名计划") + '</span></div><div class="plan-tools">' + (logs.length > 3 ? '<button class="log-count-pill" data-fold-plan="' + escapeHtml(p.id) + '">' + (isCollapsed ? "▸ " : "▾ ") + logs.length + " 条</button>" : "") + '<button class="plan-tool-btn" data-open-inline="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" title="追加进展">＋</button><button class="plan-tool-btn' + (isPinned ? " pinned" : "") + '" data-pin-plan="' + escapeHtml(p.id) + '" title="' + (isPinned ? "取消当前专注" : "设为当前专注") + '">🎯</button><button class="plan-tool-btn" data-del-plan="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" title="删除计划（进展会保留到其他进展）">×</button></div></div>' + logsHtml + inlineHtml + "</div>";
+      return '<div class="plan-group"><div class="plan-header' + (p.done ? " done" : "") + (isPinned ? " active" : "") + '"><div class="plan-left"><button class="chk-btn' + (p.done ? " done" : "") + '" data-toggle-plan="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" title="标记完成">' + (p.done ? "✓" : "") + '</button><span class="plan-title editable-text" data-edit-plan="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" title="点击修改计划文字">' + escapeHtml(p.text || "未命名计划") + '</span></div><div class="plan-tools">' + (logs.length > 3 ? '<button class="log-count-pill" data-fold-plan="' + escapeHtml(p.id) + '">' + (isCollapsed ? "▸ " : "▾ ") + logs.length + " 条</button>" : "") + '<button class="plan-tool-btn" data-edit-plan-btn="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" title="修改计划名称">✎</button><button class="plan-tool-btn" data-open-inline="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" title="追加进展">＋</button><button class="plan-tool-btn' + (isPinned ? " pinned" : "") + '" data-pin-plan="' + escapeHtml(p.id) + '" title="' + (isPinned ? "取消当前专注" : "设为当前专注") + '">🎯</button><button class="plan-tool-btn" data-del-plan="' + escapeHtml(kind) + ":" + escapeHtml(p.id) + '" title="删除计划（进展会保留到其他进展）">×</button></div></div>' + logsHtml + inlineHtml + "</div>";
     }).join("");
     if (inlineLogTarget && inlineLogTarget.kind === kind) {
       const inp = listEl.querySelector("[data-inline-input]");
@@ -627,7 +717,7 @@
     $("otherProgressBox").classList.toggle("hidden", otherEntries.length === 0);
     $("lblOtherCount").textContent = otherEntries.length + " 条";
     $("otherProgressList").innerHTML = otherEntries.map((e) =>
-      '<div class="log-row"><span class="log-time">' + escapeHtml(e.time || "--:--") + '</span><span class="log-content">' + escapeHtml(e.text) + '</span><button class="row-del-btn" data-del-other="' + escapeHtml(e.id || "") + '" title="删除">×</button></div>'
+      '<div class="log-row"><span class="log-time editable-time" data-edit-other-time="' + escapeHtml(e.id || "") + '" title="点击修改时间">' + escapeHtml(e.time || "--:--") + '</span><span class="log-content editable-text" data-edit-other="' + escapeHtml(e.id || "") + '" title="点击修改进展文字">' + escapeHtml(e.text) + '</span><button class="row-del-btn" data-del-other="' + escapeHtml(e.id || "") + '" title="删除">×</button></div>'
     ).join("");
 
     const target = resolveQuickTarget(rec);
@@ -678,7 +768,7 @@
     const visible = showCompletedBacklog ? active.concat(done) : active, list = $("backlogList");
     if (!visible.length) { list.innerHTML = '<li class="empty-hint">暂无待处理的长期工作。</li>'; return; }
     list.innerHTML = visible.map((b) =>
-      '<li class="backlog-row' + (b.done ? " done" : "") + '"><button class="chk-btn' + (b.done ? " done" : "") + '" data-toggle-backlog="' + escapeHtml(b.client_id) + '" data-next-done="' + (b.done ? "0" : "1") + '">' + (b.done ? "✓" : "") + '</button><span class="backlog-text">' + escapeHtml(b.text) + '</span><button class="row-del-btn" data-del-backlog="' + escapeHtml(b.client_id) + '" title="删除">×</button></li>'
+      '<li class="backlog-row' + (b.done ? " done" : "") + '"><button class="chk-btn' + (b.done ? " done" : "") + '" data-toggle-backlog="' + escapeHtml(b.client_id) + '" data-next-done="' + (b.done ? "0" : "1") + '">' + (b.done ? "✓" : "") + '</button><span class="backlog-text editable-text" data-edit-backlog="' + escapeHtml(b.client_id) + '" title="点击修改待办文字">' + escapeHtml(b.text) + '</span><button class="row-edit-btn" data-edit-backlog-btn="' + escapeHtml(b.client_id) + '" title="修改待办">✎</button><button class="row-del-btn" data-del-backlog="' + escapeHtml(b.client_id) + '" title="删除">×</button></li>'
     ).join("");
   }
 
@@ -979,7 +1069,7 @@
 
   setInterval(refreshTodayIfNeeded, 15000);
   setInterval(() => {
-    if (!document.hidden && desktopSettings.sync_auto && desktopSettings.sync_url.trim() && !reflectionDirty) {
+    if (!document.hidden && desktopSettings.sync_auto && desktopSettings.sync_url.trim() && !reflectionDirty && !document.querySelector(".inline-edit-input")) {
       runCloudSync(true);
     }
   }, 30000);
@@ -1067,7 +1157,7 @@
       if (desktopSettings.sync_auto && desktopSettings.sync_url.trim()) scheduleAutoSync();
     } catch (err) { showToast("修改失败：" + err); }
   });
-  $("inpHabitName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnSaveHabit").click(); });
+  $("inpHabitName").addEventListener("keydown", (e) => { if (isCommitEnter(e)) $("btnSaveHabit").click(); });
 
   $("btnExportTxt").addEventListener("click", openExportModal);
   $("btnCloseExportModal").addEventListener("click", () => $("exportModal").classList.add("hidden"));
@@ -1096,7 +1186,7 @@
   $("btnMainCheckin").addEventListener("click", (e) => handleMainCheckin(e.currentTarget));
   $("lampRingWrap").addEventListener("click", (e) => handleMainCheckin(e.currentTarget));
   $("btnMicroAdd").addEventListener("click", (e) => handleMicroCharge(e.currentTarget, $("microNote")));
-  $("microNote").addEventListener("keydown", (e) => { if (e.key === "Enter") handleMicroCharge($("btnMicroAdd"), $("microNote")); });
+  $("microNote").addEventListener("keydown", (e) => { if (isCommitEnter(e)) handleMicroCharge($("btnMicroAdd"), $("microNote")); });
   $("btnToggleMicroList").addEventListener("click", () => { showMicroList = !showMicroList; if (stateCache) renderHabitAndCharge(stateCache); });
 
   $("btnPomoStart").addEventListener("click", togglePomo);
@@ -1122,10 +1212,10 @@
   $("btnCloseCosmicModal").addEventListener("click", () => $("cosmicModal").classList.add("hidden"));
   $("cosmicModal").addEventListener("click", (e) => { if (e.target === $("cosmicModal")) $("cosmicModal").classList.add("hidden"); });
 
-  $("workPlanInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addPlan("work", e.target); });
-  $("lifePlanInput").addEventListener("keydown", (e) => { if (e.key === "Enter") addPlan("life", e.target); });
+  $("workPlanInput").addEventListener("keydown", (e) => { if (isCommitEnter(e)) addPlan("work", e.target); });
+  $("lifePlanInput").addEventListener("keydown", (e) => { if (isCommitEnter(e)) addPlan("life", e.target); });
   $("btnQuickLogSend").addEventListener("click", () => submitQuickLog($("quickLogInput")));
-  $("quickLogInput").addEventListener("keydown", (e) => { if (e.key === "Enter") submitQuickLog(e.target); });
+  $("quickLogInput").addEventListener("keydown", (e) => { if (isCommitEnter(e)) submitQuickLog(e.target); });
   $("quickLogInput").addEventListener("input", (e) => {
     const v = e.target.value;
     if (v.endsWith("#") || v.endsWith("＃")) {
@@ -1141,11 +1231,11 @@
     else menu.classList.add("hidden");
   });
   $("btnMobileQuickSend").addEventListener("click", () => submitQuickLog($("mobileQuickInput")));
-  $("mobileQuickInput").addEventListener("keydown", (e) => { if (e.key === "Enter") submitQuickLog(e.target); });
+  $("mobileQuickInput").addEventListener("keydown", (e) => { if (isCommitEnter(e)) submitQuickLog(e.target); });
 
   $("txtSummary").addEventListener("input", scheduleReflectionSave);
   $("txtTomorrow").addEventListener("input", scheduleReflectionSave);
-  $("backlogInput").addEventListener("keydown", (e) => { if (e.key === "Enter") submitBacklog(); });
+  $("backlogInput").addEventListener("keydown", (e) => { if (isCommitEnter(e)) submitBacklog(); });
   $("btnToggleDoneBacklog").addEventListener("click", () => { showCompletedBacklog = !showCompletedBacklog; if (stateCache) renderBacklog(stateCache); });
 
   document.querySelectorAll("[data-mtab-btn]").forEach((btn) => btn.addEventListener("click", () => {
@@ -1163,6 +1253,192 @@
     if (focusBtn) {
       const delta = Number(focusBtn.getAttribute("data-focus-delta"));
       try { renderState(await api("/api/quick/focus", { method: "POST", body: JSON.stringify({ date_key: currentDate, month: calendarMonth, delta }) })); showToast((delta > 0 ? "+" : "") + delta + " 分钟专注"); } catch (err) { showToast("失败：" + err); }
+      return;
+    }
+    const editPlanBtn = e.target.closest("[data-edit-plan-btn]");
+    if (editPlanBtn) {
+      const header = editPlanBtn.closest(".plan-header");
+      const titleEl = header && header.querySelector("[data-edit-plan]");
+      if (titleEl) {
+        const p = titleEl.getAttribute("data-edit-plan").split(":");
+        startInlineEdit(titleEl, {
+          initialValue: titleEl.textContent,
+          maxLength: 240,
+          placeholder: "输入计划标题",
+          onSave: async (text) => {
+            renderState(await api("/api/quick/plans", {
+              method: "POST",
+              body: JSON.stringify({ date_key: currentDate, month: calendarMonth, action: "rename_plan", kind: p[0], plan_id: p[1], text })
+            }));
+            showToast("已更新计划 ✓");
+          }
+        });
+      }
+      return;
+    }
+    const editPlan = e.target.closest("[data-edit-plan]");
+    if (editPlan) {
+      if (hasTextSelectionInside(editPlan)) return;
+      const p = editPlan.getAttribute("data-edit-plan").split(":");
+      startInlineEdit(editPlan, {
+        initialValue: editPlan.textContent,
+        maxLength: 240,
+        placeholder: "输入计划标题",
+        onSave: async (text) => {
+          renderState(await api("/api/quick/plans", {
+            method: "POST",
+            body: JSON.stringify({ date_key: currentDate, month: calendarMonth, action: "rename_plan", kind: p[0], plan_id: p[1], text })
+          }));
+          showToast("已更新计划 ✓");
+        }
+      });
+      return;
+    }
+    const editPlanLog = e.target.closest("[data-edit-plan-log]");
+    if (editPlanLog) {
+      if (hasTextSelectionInside(editPlanLog)) return;
+      const p = editPlanLog.getAttribute("data-edit-plan-log").split(":");
+      startInlineEdit(editPlanLog, {
+        initialValue: editPlanLog.textContent,
+        maxLength: 600,
+        placeholder: "输入进展内容",
+        onSave: async (text) => {
+          renderState(await api("/api/quick/plans", {
+            method: "POST",
+            body: JSON.stringify({ date_key: currentDate, month: calendarMonth, action: "edit_log", kind: p[0], plan_id: p[1], log_id: p[2], text })
+          }));
+          showToast("已更新进展 ✓");
+        }
+      });
+      return;
+    }
+    const editPlanLogTime = e.target.closest("[data-edit-plan-log-time]");
+    if (editPlanLogTime) {
+      const p = editPlanLogTime.getAttribute("data-edit-plan-log-time").split(":");
+      startInlineEdit(editPlanLogTime, {
+        initialValue: editPlanLogTime.textContent === "--:--" ? localTimeStr() : editPlanLogTime.textContent,
+        maxLength: 5,
+        isTime: true,
+        onSave: async (time) => {
+          renderState(await api("/api/quick/plans", {
+            method: "POST",
+            body: JSON.stringify({ date_key: currentDate, month: calendarMonth, action: "edit_log", kind: p[0], plan_id: p[1], log_id: p[2], time })
+          }));
+          showToast("已更新时间 ✓");
+        }
+      });
+      return;
+    }
+    const editOther = e.target.closest("[data-edit-other]");
+    if (editOther) {
+      if (hasTextSelectionInside(editOther)) return;
+      const eid = editOther.getAttribute("data-edit-other");
+      if (!eid) return;
+      startInlineEdit(editOther, {
+        initialValue: editOther.textContent,
+        maxLength: 600,
+        placeholder: "输入进展内容",
+        onSave: async (text) => {
+          renderState(await api("/api/quick/progress/" + encodeURIComponent(eid) + "?date=" + encodeURIComponent(currentDate) + "&month=" + encodeURIComponent(calendarMonth), {
+            method: "PATCH",
+            body: JSON.stringify({ text })
+          }));
+          showToast("已更新进展 ✓");
+        }
+      });
+      return;
+    }
+    const editOtherTime = e.target.closest("[data-edit-other-time]");
+    if (editOtherTime) {
+      const eid = editOtherTime.getAttribute("data-edit-other-time");
+      if (!eid) return;
+      startInlineEdit(editOtherTime, {
+        initialValue: editOtherTime.textContent === "--:--" ? localTimeStr() : editOtherTime.textContent,
+        maxLength: 5,
+        isTime: true,
+        onSave: async (time) => {
+          renderState(await api("/api/quick/progress/" + encodeURIComponent(eid) + "?date=" + encodeURIComponent(currentDate) + "&month=" + encodeURIComponent(calendarMonth), {
+            method: "PATCH",
+            body: JSON.stringify({ time })
+          }));
+          showToast("已更新时间 ✓");
+        }
+      });
+      return;
+    }
+    const editBlBtn = e.target.closest("[data-edit-backlog-btn]");
+    if (editBlBtn) {
+      const row = editBlBtn.closest(".backlog-row");
+      const textEl = row && row.querySelector("[data-edit-backlog]");
+      if (textEl) {
+        const cid = textEl.getAttribute("data-edit-backlog");
+        startInlineEdit(textEl, {
+          initialValue: textEl.textContent,
+          maxLength: 200,
+          placeholder: "输入待办内容",
+          onSave: async (text) => {
+            renderState(await api("/api/quick/backlog/" + encodeURIComponent(cid) + "?date=" + encodeURIComponent(currentDate) + "&month=" + encodeURIComponent(calendarMonth), {
+              method: "PATCH",
+              body: JSON.stringify({ text })
+            }));
+            showToast("已更新待办 ✓");
+          }
+        });
+      }
+      return;
+    }
+    const editBl = e.target.closest("[data-edit-backlog]");
+    if (editBl) {
+      if (hasTextSelectionInside(editBl)) return;
+      const cid = editBl.getAttribute("data-edit-backlog");
+      startInlineEdit(editBl, {
+        initialValue: editBl.textContent,
+        maxLength: 200,
+        placeholder: "输入待办内容",
+        onSave: async (text) => {
+          renderState(await api("/api/quick/backlog/" + encodeURIComponent(cid) + "?date=" + encodeURIComponent(currentDate) + "&month=" + encodeURIComponent(calendarMonth), {
+            method: "PATCH",
+            body: JSON.stringify({ text })
+          }));
+          showToast("已更新待办 ✓");
+        }
+      });
+      return;
+    }
+    const editMicro = e.target.closest("[data-edit-micro]");
+    if (editMicro) {
+      if (hasTextSelectionInside(editMicro)) return;
+      const cid = editMicro.getAttribute("data-edit-micro");
+      startInlineEdit(editMicro, {
+        initialValue: editMicro.getAttribute("data-raw") || "",
+        maxLength: 120,
+        allowEmpty: true,
+        placeholder: "充能备注（留空为默认）",
+        onSave: async (note) => {
+          renderState(await api("/api/quick/micro/" + encodeURIComponent(cid) + "?date=" + encodeURIComponent(currentDate) + "&month=" + encodeURIComponent(calendarMonth), {
+            method: "PATCH",
+            body: JSON.stringify({ note })
+          }));
+          showToast("已更新充能备注 ✓");
+        }
+      });
+      return;
+    }
+    const editMicroTime = e.target.closest("[data-edit-micro-time]");
+    if (editMicroTime) {
+      const cid = editMicroTime.getAttribute("data-edit-micro-time");
+      startInlineEdit(editMicroTime, {
+        initialValue: editMicroTime.textContent === "--:--" ? localTimeStr() : editMicroTime.textContent,
+        maxLength: 5,
+        isTime: true,
+        onSave: async (time_str) => {
+          renderState(await api("/api/quick/micro/" + encodeURIComponent(cid) + "?date=" + encodeURIComponent(currentDate) + "&month=" + encodeURIComponent(calendarMonth), {
+            method: "PATCH",
+            body: JSON.stringify({ time_str })
+          }));
+          showToast("已更新充能时间 ✓");
+        }
+      });
       return;
     }
     const delMicro = e.target.closest("[data-del-micro]");
@@ -1227,7 +1503,7 @@
   document.addEventListener("keydown", (e) => {
     const inp = e.target.closest && e.target.closest("[data-inline-input]");
     if (inp) {
-      if (e.key === "Enter") { const btn = document.querySelector('[data-inline-submit="' + inp.getAttribute("data-inline-input") + '"]'); if (btn) btn.click(); return; }
+      if (isCommitEnter(e)) { const btn = document.querySelector('[data-inline-submit="' + inp.getAttribute("data-inline-input") + '"]'); if (btn) btn.click(); return; }
       if (e.key === "Escape") { inlineLogTarget = null; if (stateCache) renderPlansAndProgress(stateCache); return; }
     }
     if (e.key === "Escape") {
@@ -1241,6 +1517,8 @@
       else if (e.key.toLowerCase() === "t") { e.preventDefault(); switchDate(localDateKey()); }
       else if (e.key.toLowerCase() === "s") {
         e.preventDefault();
+        const activeEdit = document.querySelector(".inline-edit-input");
+        if (activeEdit) activeEdit.blur();
         flushReflectionIfDirty().then(() => {
           if (desktopSettings.sync_url && desktopSettings.sync_url.trim()) runCloudSync(false);
           else showToast("已保存到本地 SQLite ✓");

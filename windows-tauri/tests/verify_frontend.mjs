@@ -34,10 +34,23 @@ assert.ok(iconSvg.includes("<svg"), "icon.svg must be valid SVG");
 assert.equal(tauriConf.build.frontendDist, "../frontend");
 assert.equal(tauriConf.app.withGlobalTauri, true);
 
-// 5. Verify every required Tauri icon file exists
+// 5. Verify inline-edit hooks exist for plans, logs, other progress, backlog, and micro notes
+for (const hook of [
+  "startInlineEdit",
+  "normalizeHmTime",
+  "data-edit-plan",
+  "data-edit-plan-log",
+  "data-edit-other",
+  "data-edit-backlog",
+  "data-edit-micro",
+]) {
+  assert.ok(js.includes(hook), `Missing expected inline-edit hook in app.js: ${hook}`);
+}
+
+// 6. Verify every required Tauri icon file exists
 for (const iconRel of tauriConf.bundle.icon) {
   const full = path.join(root, "src-tauri", iconRel);
   assert.ok(fs.existsSync(full), `Missing configured Tauri icon: ${iconRel}`);
 }
 
-console.log(`PASS: LightFlow Windows frontend verified (${jsIds.size} DOM bindings, CSS balanced, JS valid, ${tauriConf.bundle.icon.length} bundle icons present).`);
+console.log(`PASS: LightFlow Windows frontend verified (${jsIds.size} DOM bindings, CSS balanced, JS valid, inline-edit hooks present, ${tauriConf.bundle.icon.length} bundle icons present).`);
